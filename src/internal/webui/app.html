@@ -1,0 +1,2114 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TLS Posture</title>
+<style>
+:root{
+  /* Dark operations surface: near-black with a blue cast, so the
+     accent colours carry the meaning and nothing else competes. */
+  --bg:#0B0F14; --surface:#111820; --surface-2:#161F29; --raise:#1B2733;
+  --line:#212E3B; --line-2:#1A242F;
+  --text:#E8EEF4; --text-2:#9BAAB9; --text-3:#67788A;
+  --accent:#3DDC97;            /* resolved / healthy */
+  --accent-dim:#1F7A56;
+  --danger:#FF6B6B; --danger-bg:#2A1618;
+  --warn:#FFB454;  --warn-bg:#2A2015;
+  --info:#5AA9FF;  --info-bg:#132234;
+  --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,monospace;
+  --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  --ease:cubic-bezier(.16,1,.3,1);
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{
+  background:var(--bg); color:var(--text);
+  font:15px/1.5 var(--sans);
+  -webkit-font-smoothing:antialiased;
+  font-variant-numeric:tabular-nums;
+}
+.wrap{max-width:1180px;margin:0 auto;padding:0 26px 90px}
+
+/* ---------- masthead ---------- */
+.mast{
+  display:flex;align-items:baseline;gap:14px;flex-wrap:wrap;
+  padding:20px 0 16px;border-bottom:1px solid var(--line);margin-bottom:34px;
+}
+.mast h1{
+  margin:0;font-size:15px;font-weight:650;letter-spacing:.14em;text-transform:uppercase;
+  color:var(--accent);
+}
+.mast .sep{width:1px;height:13px;background:var(--line)}
+.mast .meta{font:12px/1 var(--mono);color:var(--text-3)}
+.mast .spacer{flex:1}
+
+/* ---------- verdict: the page opens with a claim ---------- */
+.verdict{margin-bottom:38px;max-width:800px}
+.verdict .rule{height:3px;width:52px;margin-bottom:18px;background:var(--text)}
+.verdict.alarm .rule{background:var(--danger)}
+.verdict.notice .rule{background:var(--warn)}
+.verdict.calm .rule{background:var(--accent)}
+.verdict h2{
+  margin:0 0 10px;font-size:32px;line-height:1.2;font-weight:620;letter-spacing:-.022em;
+}
+.verdict.alarm h2{color:var(--danger)}
+.verdict p{margin:0;font-size:16px;line-height:1.55;color:var(--text-2);max-width:66ch}
+
+/* ---------- section headers ---------- */
+.sec{display:flex;align-items:baseline;gap:12px;margin:0 0 14px}
+.sec h3{
+  margin:0;font-size:11px;font-weight:650;letter-spacing:.13em;
+  text-transform:uppercase;color:var(--text-3);
+}
+.sec .line{flex:1;height:1px;background:var(--line)}
+.sec .note{font-size:12px;color:var(--text-3)}
+
+/* ---------- segment rows ---------- */
+.seg{
+  display:grid;grid-template-columns:1fr 148px 76px 76px 100px 40px;
+  gap:16px;align-items:center;
+  padding:15px 16px;border:1px solid var(--line);border-radius:3px;
+  background:var(--surface);margin-bottom:-1px;cursor:pointer;
+  transition:background .12s ease,border-color .12s ease;
+  width:100%;text-align:left;font:inherit;color:inherit;
+}
+.seg:first-of-type{border-radius:3px 3px 0 0}
+.seg:last-of-type{border-radius:0 0 3px 3px;margin-bottom:0}
+.seg:hover{background:var(--surface-2);border-color:var(--line);position:relative;z-index:1}
+.seg:focus-visible{outline:2px solid var(--accent);outline-offset:-2px;position:relative;z-index:2}
+.seg.hot{border-left:3px solid var(--danger);padding-left:14px}
+
+.seg .id{min-width:0}
+.seg .nm{font-weight:600;font-size:14.5px;letter-spacing:-.01em}
+.seg .sub{font:11.5px/1.4 var(--mono);color:var(--text-3);margin-top:3px;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.zone{
+  display:inline-block;font-size:10px;font-weight:650;letter-spacing:.09em;
+  text-transform:uppercase;color:var(--text-2);background:var(--line-2);
+  padding:2px 6px;border-radius:2px;margin-left:8px;vertical-align:1px;
+}
+.zone.cde{background:var(--danger-bg);color:var(--danger)}
+
+.num{text-align:right;font-variant-numeric:tabular-nums}
+.num .v{font-size:19px;font-weight:600;letter-spacing:-.02em;line-height:1}
+.num .k{font-size:10px;letter-spacing:.07em;text-transform:uppercase;color:var(--text-3);margin-top:4px}
+.num.hot .v{color:var(--danger)}
+.num .v.zero{color:var(--text-3);font-weight:500}
+
+.risk{display:flex;align-items:center;gap:9px}
+.risk .cnt{font:11.5px/1.3 var(--mono);color:var(--text-3)}
+.risk .cnt b{display:block;font-size:15px;font-weight:600;color:var(--text);letter-spacing:-.01em}
+.risk.danger .cnt b{color:var(--danger)}
+.risk .cnt .lab{font-size:10px;letter-spacing:.05em;text-transform:uppercase}
+
+.spark{height:26px;width:100%}
+.spark path{fill:none;stroke:var(--text-3);stroke-width:1.25}
+.spark .fill{fill:var(--line-2);stroke:none}
+.chev{color:var(--text-3);font-size:15px;text-align:right}
+
+/* ---------- the signature: version strip ---------- */
+.vs{display:inline-flex;gap:2px;vertical-align:middle}
+.vs i{
+  width:15px;height:15px;border-radius:2px;display:block;
+  border:1px solid var(--line);background:var(--surface-2);
+  position:relative;
+}
+.vs i.on{background:var(--text-2);border-color:var(--text-2)}
+.vs i.bad{background:var(--danger);border-color:var(--danger)}
+.vs.lg i{width:22px;height:22px}
+.vslab{display:inline-flex;gap:2px;margin-top:4px}
+.vslab span{
+  width:15px;text-align:center;font:9px/1 var(--mono);color:var(--text-3);
+  letter-spacing:-.03em;
+}
+.vslab.lg span{width:22px;font-size:10px}
+
+/* ---------- detail panel ---------- */
+.detail{margin-top:40px}
+.dhead{
+  display:flex;justify-content:space-between;align-items:flex-start;
+  gap:20px;flex-wrap:wrap;padding-bottom:16px;border-bottom:1px solid var(--line);margin-bottom:4px;
+}
+.dhead h2{margin:0 0 6px;font-size:22px;font-weight:620;letter-spacing:-.02em}
+.dhead .m{font:12px/1.7 var(--mono);color:var(--text-3)}
+.close{
+  background:none;border:1px solid var(--line);border-radius:3px;
+  padding:6px 12px;font:inherit;font-size:12.5px;color:var(--text-2);cursor:pointer;
+}
+.close:hover{border-color:var(--line);background:var(--surface-2)}
+.dhead-actions{display:flex;gap:8px;align-items:center}
+.csvbtn{
+  display:inline-block;text-decoration:none;
+  background:none;border:1px solid var(--line);border-radius:3px;
+  padding:6px 12px;font-size:12.5px;color:var(--accent);cursor:pointer;font-weight:600;
+}
+.csvbtn:hover{border-color:var(--accent);background:var(--raise)}
+
+.tabs{display:flex;gap:2px;margin:22px 0 0;border-bottom:1px solid var(--line)}
+.tabs button{
+  background:none;border:0;border-bottom:2px solid transparent;
+  padding:9px 14px 10px;font:inherit;font-size:13px;color:var(--text-2);cursor:pointer;
+}
+.tabs button:hover{color:var(--text)}
+.tabs button[aria-selected=true]{color:var(--accent);border-bottom-color:var(--accent);font-weight:600}
+.tabs .ct{font:11px/1 var(--mono);color:var(--text-3);margin-left:6px}
+.tabs button[aria-selected=true] .ct{color:var(--accent)}
+
+.find{padding:17px 2px;border-bottom:1px solid var(--line-2)}
+.find:last-child{border-bottom:0}
+.find .top{display:flex;align-items:flex-start;gap:14px;flex-wrap:wrap}
+.find .ep{font:13px/1.45 var(--mono);font-weight:600;min-width:190px}
+.find .desc{flex:1;min-width:280px;font-size:14px;line-height:1.5}
+.sev{
+  font-size:10px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;
+  padding:3px 7px;border-radius:2px;white-space:nowrap;
+}
+.sev.critical,.sev.high{background:var(--danger-bg);color:var(--danger)}
+.sev.medium{background:var(--warn-bg);color:var(--warn)}
+.sev.low,.sev.info{background:var(--line-2);color:var(--text-2)}
+.age{font:12px/1 var(--mono);color:var(--text-3);white-space:nowrap}
+.age.old{color:var(--danger);font-weight:600}
+
+.find .body{margin:11px 0 0 0;padding-left:0}
+.ev{font:11.5px/1.6 var(--mono);color:var(--text-3);word-break:break-word}
+.rem{margin-top:8px;font-size:13px;line-height:1.55;color:var(--text-2);
+  padding-left:11px;border-left:2px solid var(--line)}
+.rem.danger{border-left-color:var(--danger);color:var(--danger)}
+.tag{
+  display:inline-block;font:10.5px/1 var(--mono);color:var(--text-3);
+  border:1px solid var(--line);border-radius:2px;padding:3px 6px;margin:9px 5px 0 0;
+}
+
+.empty{padding:44px 10px;text-align:center;color:var(--text-3)}
+.empty strong{display:block;color:var(--text-2);font-size:15px;font-weight:600;margin-bottom:5px}
+
+.legend{
+  display:flex;gap:26px;align-items:center;flex-wrap:wrap;
+  margin-top:16px;padding:13px 16px;background:var(--surface);
+  border:1px solid var(--line);border-radius:3px;font-size:12.5px;color:var(--text-2);
+}
+.legend .it{display:flex;align-items:center;gap:9px}
+
+.pos{
+  margin-top:14px;padding:11px 14px;border-radius:3px;font-size:12.5px;line-height:1.5;
+  background:var(--warn-bg);color:var(--warn);border:1px solid #EBDFC0;
+}
+
+.err{color:var(--danger);font-size:13px}
+.loading{padding:60px 0;text-align:center;color:var(--text-3);font-size:13.5px}
+
+/* ---------- top nav + run ---------- */
+.topnav{display:flex;align-items:center;gap:4px}
+.topnav button{
+  background:none;border:1px solid transparent;border-radius:4px;
+  padding:6px 12px;font:inherit;font-size:13px;color:var(--text-2);cursor:pointer;
+}
+.topnav button:hover{color:var(--text);background:var(--line-2)}
+.topnav button[aria-selected=true]{color:var(--accent);font-weight:600;background:var(--raise)}
+.topnav .run{
+  margin-left:8px;background:var(--accent);color:#08131B;font-weight:600;
+  border-color:var(--accent);
+}
+.topnav .run:hover{background:var(--accent-dim);color:#08131B}
+.topnav .run:disabled{opacity:.5;cursor:default}
+
+.runwrap{
+  position:fixed;right:22px;bottom:22px;width:min(560px,calc(100vw - 44px));
+  background:var(--surface-2);color:var(--text);border-radius:6px;overflow:hidden;
+  box-shadow:0 14px 40px rgba(6,20,26,.4);z-index:40;
+}
+.runbar{display:flex;justify-content:space-between;align-items:center;
+  padding:10px 14px;background:var(--surface);border-bottom:1px solid var(--line)}
+.runbar strong{font-size:12.5px;font-weight:600;letter-spacing:.02em}
+.runbar .close{background:none;border:1px solid var(--line);color:var(--text-2);
+  border-radius:3px;padding:4px 10px;font:inherit;font-size:12px;cursor:pointer}
+.runbar .close:hover{background:var(--raise);color:#08131B}
+.runlog{
+  margin:0;padding:13px 15px;max-height:340px;overflow:auto;
+  font:12px/1.55 var(--mono);white-space:pre-wrap;word-break:break-word;
+}
+.chooser-msg{margin-top:10px;color:var(--warn);font-size:12.5px;min-height:1em}
+
+/* ---------- segment editor ---------- */
+.segtable{width:100%;border-collapse:collapse;font-size:13.5px;margin-bottom:20px}
+.segtable th{
+  text-align:left;font-size:10.5px;letter-spacing:.09em;text-transform:uppercase;
+  color:var(--text-3);font-weight:650;padding:0 12px 9px;border-bottom:1px solid var(--line);
+}
+.segtable td{padding:12px;border-bottom:1px solid var(--line-2);vertical-align:middle}
+.segtable .ck{width:34px;text-align:center;padding-left:6px;padding-right:6px}
+.segtable .ck input{width:auto;margin:0;cursor:pointer}
+.segbar{display:flex;align-items:center;gap:12px;margin-top:12px;min-height:20px}
+.scanbtn{
+  background:var(--accent);color:#08131B;border:1px solid var(--accent);border-radius:4px;
+  padding:8px 15px;font:inherit;font-size:13px;font-weight:600;cursor:pointer;
+}
+.scanbtn:hover{background:var(--accent-dim)}
+.segmsg{color:var(--warn);font-size:12.5px}
+.segtable tr:hover td{background:var(--surface-2)}
+.segtable .nm{font-weight:600}
+.segtable .rng{font:12px/1 var(--mono);color:var(--text-2)}
+.segtable .off{opacity:.5}
+.segtable .acts{text-align:right;white-space:nowrap}
+.mini{
+  background:none;border:1px solid var(--line);border-radius:3px;
+  padding:5px 10px;font:inherit;font-size:12px;color:var(--text-2);cursor:pointer;margin-left:5px;
+}
+.mini:hover{border-color:var(--line);background:var(--surface-2);color:var(--text)}
+.mini.danger:hover{border-color:var(--danger);color:var(--danger)}
+
+.addbtn{
+  background:var(--accent);color:#08131B;border:1px solid var(--accent);border-radius:7px;
+  padding:7px 14px;font:inherit;font-size:12.5px;font-weight:650;cursor:pointer;
+  white-space:nowrap;flex:none;
+}
+.addbtn:hover{background:var(--accent-dim)}
+
+/* ---------- modal editor ---------- */
+.backdrop{
+  position:fixed;inset:0;background:rgba(4,8,12,.72);
+  display:flex;align-items:flex-start;justify-content:center;
+  padding:48px 20px;overflow-y:auto;z-index:60;
+  animation:fadein .18s ease both;
+}
+@keyframes fadein{from{opacity:0}to{opacity:1}}
+.editor{
+  width:100%;max-width:620px;background:var(--surface);
+  border:1px solid var(--line);border-radius:14px;
+  box-shadow:0 24px 70px rgba(0,0,0,.55);
+  padding:26px 28px 24px;
+  animation:rise .24s var(--ease) both;
+}
+@keyframes rise{from{opacity:0;transform:translateY(14px) scale(.99)}to{opacity:1;transform:none}}
+.ehead{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:20px}
+.editor h3{margin:0;font-size:18px;font-weight:640;letter-spacing:-.015em}
+.exit{
+  background:none;border:1px solid var(--line);border-radius:6px;width:30px;height:30px;
+  color:var(--text-3);cursor:pointer;font-size:16px;line-height:1;flex:none;
+}
+.exit:hover{border-color:var(--line);background:var(--raise);color:var(--text)}
+
+.field{margin-bottom:15px}
+.field label{display:block;font-size:12px;font-weight:600;color:var(--text-2);margin-bottom:6px}
+.field .hint{font-weight:400;color:var(--text-3);font-size:11.5px;margin-left:6px}
+.field input,.field select{
+  width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:7px;
+  font:inherit;font-size:13.5px;
+  background:var(--bg);color:var(--text);
+}
+.field input::placeholder{color:var(--text-3)}
+.field select option{background:var(--surface);color:var(--text)}
+.field input:focus,.field select:focus{
+  outline:none;border-color:var(--accent);box-shadow:0 0 0 3px rgba(61,220,151,.15);
+}
+.frow{display:flex;gap:14px}
+.frow .field{flex:1}
+.fcheck{display:flex;align-items:center;gap:9px;font-size:13.5px;margin:4px 0 20px;color:var(--text)}
+.fcheck input{width:auto;accent-color:var(--accent)}
+.editor .buttons{display:flex;gap:10px;margin-top:4px}
+.editor .save{background:var(--accent);color:#08131B;border:1px solid var(--accent);
+  border-radius:7px;padding:10px 20px;font:inherit;font-size:13.5px;font-weight:650;cursor:pointer}
+.editor .save:hover{background:#4FE8A6}
+.editor .cancel{background:none;border:1px solid var(--line);border-radius:7px;
+  padding:10px 18px;font:inherit;font-size:13.5px;color:var(--text-2);cursor:pointer}
+.editor .cancel:hover{background:var(--raise);color:var(--text)}
+.formerr{color:var(--danger);font-size:12.5px;margin-top:12px;min-height:1em}
+
+@media (max-width:860px){
+  .seg{grid-template-columns:1fr auto;gap:10px}
+  .seg .num,.seg .spark,.seg .chev{display:none}
+  .seg .vswrap{display:block}
+  .verdict h2{font-size:25px}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+
+/* ---------- segment header ---------- */
+.dhead{
+  display:flex;justify-content:space-between;align-items:flex-start;gap:20px;
+  flex-wrap:wrap;padding-bottom:16px;border-bottom:1px solid var(--line);margin-bottom:22px;
+}
+.dtitle h2{margin:0 0 6px;font-size:23px;font-weight:620;letter-spacing:-.022em;display:flex;align-items:center;gap:10px}
+.dtitle .m{font:12px/1.7 var(--mono);color:var(--text-3)}
+.dhead-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.ghost{
+  display:inline-block;text-decoration:none;background:none;
+  border:1px solid var(--line);border-radius:4px;padding:7px 13px;
+  font:inherit;font-size:12.5px;color:var(--text-2);cursor:pointer;white-space:nowrap;
+}
+.ghost:hover{border-color:var(--accent);color:var(--accent);background:var(--raise)}
+.ghost:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+/* ---------- fast read card ---------- */
+.fastcard{
+  border:1px solid var(--line);border-left:4px solid var(--text-3);
+  border-radius:6px;background:var(--surface);padding:22px 24px;margin-bottom:34px;
+}
+.fastcard.alarm{border-left-color:var(--danger)}
+.fastcard.notice{border-left-color:var(--warn)}
+.fastcard.calm{border-left-color:var(--accent)}
+.fastverdict{
+  margin:0 0 20px;font-size:22px;line-height:1.3;font-weight:620;letter-spacing:-.02em;
+  max-width:46ch;
+}
+.fastcard.alarm .fastverdict{color:var(--danger)}
+.fastcard.calm .fastverdict{color:var(--accent)}
+
+.statrow{display:flex;gap:34px;flex-wrap:wrap;padding-bottom:4px}
+.stat .sv{
+  font-size:30px;font-weight:600;line-height:1;letter-spacing:-.03em;
+  font-variant-numeric:tabular-nums;color:var(--text);
+}
+.stat .sl{font-size:11px;letter-spacing:.07em;text-transform:uppercase;color:var(--text-3);margin-top:6px}
+.stat.danger .sv{color:var(--danger)}
+.stat.ok .sv{color:var(--accent)}
+
+.trend{display:flex;align-items:center;gap:14px;margin-top:20px;padding-top:18px;border-top:1px solid var(--line-2);flex-wrap:wrap}
+.trendlab{font-size:11px;letter-spacing:.07em;text-transform:uppercase;color:var(--text-3)}
+.trendsvg{height:40px;width:260px;max-width:100%}
+.trendsvg .tline{fill:none;stroke:var(--text-2);stroke-width:1.5;stroke-linejoin:round}
+.trendsvg .tfill{fill:var(--line-2);stroke:none}
+.trendsvg .tdot{fill:var(--text)}
+.trendsvg.down .tline{stroke:var(--accent)} .trendsvg.down .tdot{fill:var(--accent)}
+.trendsvg.up .tline{stroke:var(--danger)}  .trendsvg.up .tdot{fill:var(--danger)}
+.trenddir{font-size:12px;font-weight:600}
+.trenddir.down{color:var(--accent)} .trenddir.up{color:var(--danger)} .trenddir.flat{color:var(--text-3)}
+
+/* ---------- action groups ---------- */
+.acard{border:1px solid var(--line);border-radius:6px;background:var(--surface);margin-bottom:10px;overflow:hidden}
+.acard.danger{border-color:#3A2226}
+.ahead{
+  display:flex;align-items:center;gap:14px;width:100%;text-align:left;
+  background:none;border:0;padding:16px 18px;cursor:pointer;font:inherit;color:inherit;
+}
+.ahead:hover{background:var(--surface-2)}
+.ahead:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.amark{width:10px;height:10px;border-radius:50%;flex:none;background:var(--text-3)}
+.acard.danger .amark{background:var(--danger)}
+.acard.ok .amark{background:var(--accent)}
+.acard.warn .amark{background:var(--warn)}
+.atext{flex:1;min-width:0}
+.alabel{display:block;font-size:15px;font-weight:650;letter-spacing:-.01em}
+.acard.danger .alabel{color:var(--danger)}
+.alead{display:block;font-size:13px;line-height:1.5;color:var(--text-2);margin-top:4px;max-width:70ch}
+.acount{
+  font-size:22px;font-weight:600;font-variant-numeric:tabular-nums;text-align:right;
+  line-height:1.1;flex:none;
+}
+.acount small{display:block;font-size:10px;font-weight:400;letter-spacing:.06em;
+  text-transform:uppercase;color:var(--text-3);margin-top:3px}
+.achev{color:var(--text-3);flex:none;transition:transform .15s ease}
+.ahead[aria-expanded=true] .achev{transform:rotate(180deg)}
+.abody{border-top:1px solid var(--line-2);padding:4px 18px 10px}
+
+.crow{
+  display:grid;grid-template-columns:190px auto 1fr 50px;gap:14px;align-items:center;
+  padding:10px 0;border-bottom:1px solid var(--line-2);
+}
+.crow:last-child{border-bottom:0}
+.cep{font:12.5px/1.4 var(--mono);font-weight:600}
+.cport{color:var(--text-3);font-weight:400}
+.cnostrip{color:var(--line);font-size:12px}
+.cdesc{font-size:13px;color:var(--text-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cage{font:11.5px/1 var(--mono);color:var(--text-3);text-align:right}
+.cage.old{color:var(--danger);font-weight:600}
+
+/* ---------- detailed findings ---------- */
+.find{
+  padding:16px 0 15px 14px;border-bottom:1px solid var(--line-2);
+  border-left:3px solid transparent;
+}
+.find:last-child{border-bottom:0}
+.find.critical,.find.high{border-left-color:var(--danger)}
+.find.medium{border-left-color:var(--warn)}
+.fmain{display:grid;grid-template-columns:74px 190px auto 1fr 46px;gap:13px;align-items:center}
+.fmain .ep{font:13px/1.4 var(--mono);font-weight:600}
+.fmain .desc{font-size:14px;line-height:1.45;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fmain .age{font:11.5px/1 var(--mono);color:var(--text-3);text-align:right}
+.fmain .age.old{color:var(--danger);font-weight:600}
+.fmeta{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:9px 0 0 87px}
+.pill{
+  font-size:10.5px;font-weight:650;letter-spacing:.05em;text-transform:uppercase;
+  padding:3px 8px;border-radius:3px;white-space:nowrap;
+}
+.pill.danger{background:var(--danger-bg);color:var(--danger)}
+.pill.ok{background:rgba(61,220,151,.12);color:var(--accent)}
+.pill.warn{background:var(--warn-bg);color:var(--warn)}
+.fmeta .ev{font:11px/1.6 var(--mono);color:var(--text-3);word-break:break-word;flex-basis:100%}
+.fix{margin:9px 0 0 87px;font-size:13px}
+.fix summary{
+  cursor:pointer;color:var(--accent);font-weight:600;font-size:12.5px;
+  list-style:none;display:inline-flex;align-items:center;gap:5px;
+}
+.fix summary::-webkit-details-marker{display:none}
+.fix summary::before{content:"+";font-weight:700}
+.fix[open] summary::before{content:"\2212"}
+.fix.danger summary{color:var(--danger)}
+.fix p{margin:8px 0 0;line-height:1.55;color:var(--text-2);padding-left:11px;
+  border-left:2px solid var(--line);max-width:80ch}
+.fix.danger p{border-left-color:var(--danger);color:var(--danger)}
+
+@media (max-width:900px){
+  .fmain{grid-template-columns:1fr auto;row-gap:8px}
+  .fmain .desc{white-space:normal;grid-column:1/-1}
+  .fmeta,.fix{margin-left:0}
+  .crow{grid-template-columns:1fr auto;row-gap:6px}
+  .crow .cdesc{grid-column:1/-1;white-space:normal}
+  .statrow{gap:22px}
+  .stat .sv{font-size:25px}
+  .fastverdict{font-size:19px}
+}
+
+
+/* ---------- hero: the fast read ---------- */
+.hero{
+  position:relative;overflow:hidden;
+  background:linear-gradient(160deg,var(--surface) 0%,var(--surface-2) 100%);
+  border:1px solid var(--line);border-radius:14px;
+  padding:30px 32px 26px;margin-bottom:36px;
+  opacity:0;transform:translateY(10px);
+  transition:opacity .5s var(--ease),transform .5s var(--ease);
+}
+.hero.shown{opacity:1;transform:none}
+.hero::before{
+  content:"";position:absolute;inset:0 0 auto 0;height:2px;
+  background:linear-gradient(90deg,var(--accent),transparent 70%);
+}
+.hero.danger::before{background:linear-gradient(90deg,var(--danger),transparent 70%)}
+.hero.warn::before{background:linear-gradient(90deg,var(--warn),transparent 70%)}
+
+.live{
+  display:inline-flex;align-items:center;gap:8px;
+  font-size:11.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--text-3);
+  margin-bottom:16px;
+}
+.live .dot{
+  width:7px;height:7px;border-radius:50%;background:var(--accent);
+  box-shadow:0 0 0 0 rgba(61,220,151,.5);animation:pulse 2.4s infinite;
+}
+@keyframes pulse{
+  0%{box-shadow:0 0 0 0 rgba(61,220,151,.45)}
+  70%{box-shadow:0 0 0 7px rgba(61,220,151,0)}
+  100%{box-shadow:0 0 0 0 rgba(61,220,151,0)}
+}
+
+.heroline{
+  margin:0 0 10px;font-size:30px;line-height:1.2;font-weight:640;
+  letter-spacing:-.025em;max-width:22ch;color:var(--text);
+}
+.hero.danger .heroline{color:#FF8A8A}
+.hero.ok .heroline{color:var(--accent)}
+.herosub{margin:0 0 24px;font-size:15px;line-height:1.55;color:var(--text-2);max-width:60ch}
+
+/* progress: the "what have we fixed" story */
+.progress{margin:0 0 26px;max-width:520px}
+.pbar{
+  height:9px;border-radius:99px;background:var(--line-2);
+  overflow:hidden;border:1px solid var(--line);
+}
+.pfill{
+  display:block;height:100%;width:var(--pct);border-radius:99px;
+  background:linear-gradient(90deg,var(--accent-dim),var(--accent));
+  transform-origin:left;animation:grow 1.05s var(--ease) both;
+}
+@keyframes grow{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+.pmeta{
+  display:flex;align-items:baseline;gap:8px;margin-top:10px;
+  font-size:13px;color:var(--text-2);
+}
+.pnum{font-size:17px;font-weight:650;color:var(--accent);font-variant-numeric:tabular-nums}
+.ppct{margin-left:auto;font:12px/1 var(--mono);color:var(--text-3)}
+
+.statrow{display:flex;gap:38px;flex-wrap:wrap}
+.stat .sv{
+  font-size:32px;font-weight:620;line-height:1;letter-spacing:-.035em;
+  font-variant-numeric:tabular-nums;color:var(--text);
+}
+.stat .sl{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--text-3);margin-top:7px}
+.stat.danger .sv{color:var(--danger)}
+.stat.warn .sv{color:var(--warn)}
+.stat.ok .sv{color:var(--accent)}
+
+.trend{
+  display:flex;align-items:center;gap:14px;margin-top:24px;padding-top:20px;
+  border-top:1px solid var(--line-2);flex-wrap:wrap;
+}
+.trendlab{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--text-3)}
+.trendsvg{height:40px;width:260px;max-width:100%}
+.trendsvg .tline{fill:none;stroke:var(--text-2);stroke-width:1.75;stroke-linejoin:round;
+  stroke-dasharray:600;stroke-dashoffset:600;animation:draw 1.1s var(--ease) .15s both}
+@keyframes draw{to{stroke-dashoffset:0}}
+.trendsvg .tfill{fill:rgba(255,255,255,.035);stroke:none}
+.trendsvg .tdot{fill:var(--text)}
+.trendsvg.down .tline{stroke:var(--accent)} .trendsvg.down .tdot{fill:var(--accent)}
+.trendsvg.up .tline{stroke:var(--danger)}   .trendsvg.up .tdot{fill:var(--danger)}
+.trenddir{font-size:12.5px;font-weight:600}
+.trenddir.down{color:var(--accent)} .trenddir.up{color:var(--danger)} .trenddir.flat{color:var(--text-3)}
+
+/* ---------- action cards ---------- */
+.acard{
+  border:1px solid var(--line);border-radius:12px;background:var(--surface);
+  margin-bottom:12px;overflow:hidden;
+  opacity:0;transform:translateY(8px);
+  transition:opacity .45s var(--ease),transform .45s var(--ease),border-color .18s ease;
+}
+.acard.shown{opacity:1;transform:none}
+.acard:hover{border-color:#314354}
+.acard.danger{border-color:#3A2226}
+.acard.danger:hover{border-color:#54313A}
+.ahead{
+  display:flex;align-items:center;gap:16px;width:100%;text-align:left;
+  background:none;border:0;padding:18px 20px;cursor:pointer;font:inherit;color:inherit;
+}
+.ahead:hover{background:var(--surface-2)}
+.amark{width:9px;height:9px;border-radius:50%;flex:none;background:var(--text-3)}
+.acard.danger .amark{background:var(--danger);box-shadow:0 0 12px rgba(255,107,107,.5)}
+.acard.ok .amark{background:var(--accent);box-shadow:0 0 12px rgba(61,220,151,.45)}
+.acard.warn .amark{background:var(--warn)}
+.alabel{display:block;font-size:16px;font-weight:650;letter-spacing:-.012em;color:var(--text)}
+.acard.danger .alabel{color:#FF8A8A}
+.alead{display:block;font-size:13.5px;line-height:1.55;color:var(--text-2);margin-top:5px;max-width:68ch}
+.atech{display:block;font:11.5px/1.5 var(--mono);color:var(--text-3);margin-top:7px;
+  padding-left:10px;border-left:2px solid var(--line)}
+.acount{font-size:24px;font-weight:640;font-variant-numeric:tabular-nums;text-align:right;line-height:1.1;flex:none}
+.acount small{display:block;font-size:10px;font-weight:400;letter-spacing:.07em;
+  text-transform:uppercase;color:var(--text-3);margin-top:4px}
+.achev{color:var(--text-3);flex:none;transition:transform .2s var(--ease)}
+.ahead[aria-expanded=true] .achev{transform:rotate(180deg)}
+.abody{border-top:1px solid var(--line-2);padding:6px 20px 12px;background:var(--bg)}
+
+@media (prefers-reduced-motion:reduce){
+  .hero,.acard{opacity:1;transform:none;transition:none}
+  .pfill,.trendsvg .tline{animation:none}
+  .live .dot{animation:none}
+}
+
+
+/* ---------- Overview page ---------- */
+.home{padding-bottom:20px}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:16px}
+.panel{
+  background:var(--surface);border:1px solid var(--line);border-radius:14px;
+  padding:20px 22px 18px;opacity:0;transform:translateY(8px);
+  transition:opacity .45s var(--ease),transform .45s var(--ease);
+}
+.panel.shown{opacity:1;transform:none}
+.panel.wide{grid-column:1/-1}
+.phead{display:flex;align-items:center;gap:14px;margin-bottom:16px;flex-wrap:wrap}
+.phead h3{
+  margin:0;font-size:12px;font-weight:650;letter-spacing:.11em;
+  text-transform:uppercase;color:var(--text-2);
+}
+.pnote{margin-left:auto;font-size:11.5px;color:var(--text-3)}
+
+/* time-window chips */
+.chips{margin-left:auto;display:flex;gap:4px;background:var(--bg);
+  padding:3px;border-radius:8px;border:1px solid var(--line)}
+.chip{
+  background:none;border:0;border-radius:6px;padding:5px 10px;
+  font:inherit;font-size:11.5px;color:var(--text-3);cursor:pointer;
+  transition:background .15s ease,color .15s ease;
+}
+.chip:hover{color:var(--text-2)}
+.chip.on{background:var(--raise);color:var(--text);font-weight:600}
+
+/* resolved list */
+.fixlist{list-style:none;margin:0;padding:0}
+.fixlist li{
+  display:grid;grid-template-columns:18px 1fr auto auto;gap:11px;align-items:center;
+  padding:9px 0;border-bottom:1px solid var(--line-2);font-size:13px;
+}
+.fixlist li:last-child{border-bottom:0}
+.tick{
+  color:var(--accent);font-size:12px;width:18px;height:18px;border-radius:50%;
+  display:inline-flex;align-items:center;justify-content:center;
+  background:rgba(61,220,151,.12);
+}
+.fx-ep{font:12.5px/1.3 var(--mono);color:var(--text)}
+.fx-seg{font-size:11.5px;color:var(--text-3)}
+.fx-when{font:11.5px/1 var(--mono);color:var(--text-3);text-align:right}
+.mini-empty{color:var(--text-3);font-size:13px;padding:14px 0}
+.linkish{background:none;border:0;padding:0;font:inherit;font-size:13px;
+  color:var(--accent);cursor:pointer;text-decoration:underline}
+.mini-more{color:var(--text-3);font-size:11.5px;padding-top:10px}
+
+/* where the work is */
+.worklist{list-style:none;margin:0;padding:0}
+.wl{
+  display:grid;grid-template-columns:1fr 70px auto auto;gap:12px;align-items:center;
+  padding:11px 0;border-bottom:1px solid var(--line-2);cursor:pointer;
+  transition:background .15s ease;
+}
+.wl:last-child{border-bottom:0}
+.wl:hover{background:var(--surface-2)}
+.wl-name{font-size:13.5px;font-weight:600;display:flex;align-items:center;gap:8px;min-width:0}
+.wl-bar{height:5px;background:var(--line-2);border-radius:99px;overflow:hidden}
+.wl-bar i{display:block;height:100%;background:var(--text-3);border-radius:99px;
+  animation:grow .8s var(--ease) both}
+.wl.danger .wl-bar i{background:var(--danger)}
+.wl.warn .wl-bar i{background:var(--warn)}
+.wl.ok .wl-bar i{background:var(--accent)}
+.wl-n{font-size:17px;font-weight:640;font-variant-numeric:tabular-nums;text-align:right;line-height:1}
+.wl-n small{display:block;font-size:9.5px;font-weight:400;letter-spacing:.07em;
+  text-transform:uppercase;color:var(--text-3);margin-top:3px}
+.wl-care{font-size:11px;color:var(--danger);white-space:nowrap;min-width:74px;text-align:right}
+.wl-care.ok{color:var(--text-3)}
+
+/* zones */
+.zones{display:flex;flex-direction:column;gap:10px}
+.zrow{display:grid;grid-template-columns:110px 1fr 34px;gap:12px;align-items:center;font-size:13px}
+.zname{color:var(--text-2);text-transform:uppercase;font-size:11px;letter-spacing:.07em}
+.zbar{height:7px;background:var(--line-2);border-radius:99px;overflow:hidden}
+.zbar i{display:block;height:100%;background:var(--info);border-radius:99px;
+  animation:grow .9s var(--ease) both}
+.zbar i.danger{background:var(--danger)}
+.zn{text-align:right;font-variant-numeric:tabular-nums;font-weight:600}
+
+@media (max-width:900px){
+  .cols{grid-template-columns:1fr}
+  .wl{grid-template-columns:1fr auto auto;gap:9px}
+  .wl-bar{display:none}
+  .fixlist li{grid-template-columns:18px 1fr auto;row-gap:2px}
+  .fixlist .fx-seg{grid-column:2;font-size:11px}
+}
+@media (prefers-reduced-motion:reduce){
+  .panel{opacity:1;transform:none}
+  .wl-bar i,.zbar i{animation:none}
+}
+
+
+/* ---------- status line ---------- */
+.statusbar{
+  display:flex;align-items:center;gap:12px;flex-wrap:wrap;
+  padding:14px 18px;margin-bottom:30px;
+  background:var(--surface);border:1px solid var(--line);border-radius:12px;
+  font-size:13.5px;color:var(--text-2);
+}
+.statusbar .sb-dot{
+  width:8px;height:8px;border-radius:50%;background:var(--accent);flex:none;
+  box-shadow:0 0 0 0 rgba(61,220,151,.5);animation:pulse 2.6s infinite;
+}
+.statusbar.danger .sb-dot{background:var(--danger);animation:none;box-shadow:0 0 10px rgba(255,107,107,.5)}
+.statusbar.warn .sb-dot{background:var(--warn);animation:none}
+.sb-main{color:var(--text);font-weight:600}
+.sb-sep{color:var(--line);}
+.sb-metric b{color:var(--text);font-weight:650;font-variant-numeric:tabular-nums}
+.sb-metric.hot b{color:var(--warn)}
+.sb-metric.danger b{color:var(--danger)}
+.sb-right{margin-left:auto;display:flex;align-items:center;gap:14px;color:var(--text-3);font-size:12px}
+.sb-trend{font-weight:600}
+.sb-trend.down{color:var(--accent)} .sb-trend.up{color:var(--danger)} .sb-trend.flat{color:var(--text-3)}
+
+/* ---------- network board ---------- */
+.board{
+  display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));
+  gap:14px;margin-bottom:34px;
+}
+.tile{
+  display:flex;flex-direction:column;gap:10px;text-align:left;
+  background:var(--surface);border:1px solid var(--line);
+  border-top:3px solid var(--text-3);border-radius:13px;
+  padding:17px 18px 15px;cursor:pointer;font:inherit;color:inherit;
+  position:relative;overflow:hidden;
+  opacity:0;transform:translateY(10px);
+  transition:opacity .4s var(--ease),transform .4s var(--ease),
+             border-color .18s ease,background .18s ease;
+  animation:tilein .45s var(--ease) both;animation-delay:calc(var(--i)*60ms + 100ms);
+}
+@keyframes tilein{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+.tile.danger{border-top-color:var(--danger)}
+.tile.warn{border-top-color:var(--warn)}
+.tile.ok{border-top-color:var(--accent)}
+.tile:hover{background:var(--surface-2)}
+.tile:hover{border-color:#314354}
+.tile:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+.t-top{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+.t-name{font-size:15px;font-weight:650;letter-spacing:-.01em;color:var(--text)}
+.t-cidr{font:11.5px/1 var(--mono);color:var(--text-3)}
+
+.t-dots{display:flex;align-items:center;gap:4px;flex-wrap:wrap;min-height:14px}
+.t-dots i{width:9px;height:9px;border-radius:2px;background:var(--warn);display:block}
+.t-dots i.care{background:var(--danger);box-shadow:0 0 8px rgba(255,107,107,.45)}
+.t-dots em{font-style:normal;font-size:10.5px;color:var(--text-3);margin-left:3px}
+.t-clear{font-size:12.5px;color:var(--accent);min-height:14px;display:flex;align-items:center}
+
+.t-foot{display:flex;align-items:flex-end;justify-content:space-between;gap:10px;margin-top:2px}
+.t-n{font-size:26px;font-weight:640;line-height:1;letter-spacing:-.03em;
+  font-variant-numeric:tabular-nums;color:var(--text)}
+.tile.danger .t-n{color:var(--danger)}
+.t-n small{display:block;font-size:9.5px;font-weight:400;letter-spacing:.08em;
+  text-transform:uppercase;color:var(--text-3);margin-top:4px}
+.t-care{font-size:11.5px;color:var(--danger);text-align:right;padding-bottom:3px}
+.t-care.safe{color:var(--text-3)}
+.t-spark{position:absolute;right:0;bottom:0;width:88px;opacity:.5;pointer-events:none}
+.t-spark .spark{height:26px;width:88px}
+.t-spark .spark path{stroke:var(--text-3)}
+.t-spark .spark .fill{fill:rgba(255,255,255,.03)}
+
+/* ---------- movement summary ---------- */
+.movesum{display:flex;gap:16px;margin-bottom:14px;font-size:12px}
+.mv{color:var(--text-3)}
+.mv.ok{color:var(--accent)}
+.mv.bad{color:var(--warn)}
+.fixlist li.appeared .tick{color:var(--warn);background:rgba(255,180,84,.12)}
+
+@media (max-width:640px){
+  .board{grid-template-columns:1fr}
+  .statusbar{font-size:12.5px;gap:8px}
+  .sb-right{width:100%;margin-left:0;justify-content:space-between}
+}
+@media (prefers-reduced-motion:reduce){
+  .tile{animation:none;opacity:1;transform:none}
+  .statusbar .sb-dot{animation:none}
+}
+
+
+/* ---------- board filter ---------- */
+.filterbar{display:flex;gap:6px;flex-wrap:wrap;margin:-14px 0 18px}
+.fchip{
+  display:inline-flex;align-items:center;gap:7px;
+  background:var(--surface);border:1px solid var(--line);border-radius:8px;
+  padding:7px 12px;font:inherit;font-size:12.5px;color:var(--text-2);cursor:pointer;
+  transition:border-color .15s ease,color .15s ease,background .15s ease;
+}
+.fchip:hover{border-color:#314354;color:var(--text)}
+.fchip.on{background:var(--raise);border-color:var(--accent);color:var(--text);font-weight:600}
+.fchip .fn{
+  font:11px/1 var(--mono);color:var(--text-3);background:var(--bg);
+  border-radius:20px;padding:3px 7px;
+}
+.fchip.on .fn{color:var(--accent)}
+
+/* ---------- issue tags on tiles ---------- */
+.t-tags{display:flex;flex-wrap:wrap;gap:5px;margin:2px 0 4px}
+.itag{
+  display:inline-flex;align-items:center;gap:4px;
+  font:10.5px/1 var(--mono);letter-spacing:.02em;
+  padding:4px 7px;border-radius:5px;white-space:nowrap;
+  background:var(--raise);color:var(--text-2);border:1px solid transparent;
+}
+.itag b{font-weight:700;opacity:.75}
+.itag.critical{
+  background:var(--danger-bg);color:#FF8A8A;border-color:#4A2328;
+  box-shadow:0 0 0 1px rgba(255,107,107,.12);
+}
+.itag.high{background:var(--warn-bg);color:var(--warn);border-color:#3A2C16}
+.itag.medium{background:var(--info-bg);color:var(--info);border-color:#1C2E44}
+.itag.more{color:var(--text-3)}
+
+
+/* ---------- search ---------- */
+.controls{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:-14px 0 18px}
+.controls .filterbar{margin:0}
+.searchwrap{position:relative;flex:1;min-width:230px;max-width:380px}
+.searchwrap .sicon{
+  position:absolute;left:11px;top:50%;transform:translateY(-50%);
+  width:14px;height:14px;fill:none;stroke:var(--text-3);stroke-width:1.6;
+  stroke-linecap:round;pointer-events:none;
+}
+.searchwrap input{
+  width:100%;padding:9px 30px 9px 33px;
+  background:var(--surface);border:1px solid var(--line);border-radius:8px;
+  font:inherit;font-size:13px;color:var(--text);
+  transition:border-color .15s ease,box-shadow .15s ease;
+}
+.searchwrap input::placeholder{color:var(--text-3)}
+.searchwrap input:focus{
+  outline:none;border-color:var(--accent);box-shadow:0 0 0 3px rgba(61,220,151,.13);
+}
+.searchwrap input::-webkit-search-cancel-button{display:none}
+.sclear{
+  position:absolute;right:8px;top:50%;transform:translateY(-50%);
+  background:none;border:0;color:var(--text-3);cursor:pointer;
+  font-size:17px;line-height:1;padding:2px 5px;border-radius:4px;
+}
+.sclear:hover{color:var(--text);background:var(--raise)}
+
+@media (max-width:640px){
+  .controls{gap:9px}
+  .searchwrap{max-width:none;min-width:0;width:100%}
+}
+
+
+.stopbtn{
+  background:var(--danger-bg);border:1px solid #4A2328;color:#FF8A8A;
+  border-radius:6px;padding:5px 12px;font:inherit;font-size:12px;font-weight:600;
+  cursor:pointer;margin-left:auto;
+}
+.stopbtn:hover:not(:disabled){background:#3A1D22;color:#FFA3A3}
+.stopbtn:disabled{opacity:.55;cursor:default}
+
+
+/* ---------- category sections in detailed view ---------- */
+.catsec{
+  margin:0 0 20px;border:1px solid var(--line);border-radius:14px;
+  overflow:hidden;background:var(--surface);
+}
+.catsec.danger{border-color:#3A2328}
+.catsec.warn{border-color:#3A2C16}
+.cathead{
+  display:flex;align-items:center;gap:12px;flex-wrap:wrap;
+  padding:14px 18px;background:var(--surface-2);
+  border-bottom:1px solid var(--line);
+}
+.catdot{width:9px;height:9px;border-radius:50%;flex:none;background:var(--text-3)}
+.catdot.critical{background:var(--danger);box-shadow:0 0 9px rgba(255,107,107,.5)}
+.catdot.high{background:var(--danger)}
+.catdot.medium{background:var(--warn)}
+.catdot.low{background:var(--info)}
+.cathead h3{margin:0;font-size:15px;font-weight:650;letter-spacing:-.01em;color:var(--text)}
+.catcount{
+  font:12px/1 var(--mono);color:var(--text-2);background:var(--bg);
+  border-radius:20px;padding:4px 10px;font-weight:600;
+}
+.catsec.danger .catcount{color:#FF8A8A}
+.catsec.warn .catcount{color:var(--warn)}
+.catnote{font-size:12.5px;color:var(--text-2);margin-left:auto;text-align:right}
+.catbody{padding:2px 18px}
+.catbody .find:last-child{border-bottom:0}
+
+@media (max-width:640px){
+  .catnote{margin-left:0;width:100%;text-align:left}
+  .cathead{padding:12px 14px}
+  .catbody{padding:2px 14px}
+}
+
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="mast">
+    <h1>TLS Posture</h1>
+    <span class="sep"></span>
+    <span class="meta" id="m-run">&nbsp;</span>
+    <span class="spacer"></span>
+    <nav class="topnav" id="topnav" hidden>
+      <button data-view="home" aria-selected="true">Overview</button>
+      <button data-view="results" aria-selected="false">Results</button>
+      <button data-view="segments" aria-selected="false">Settings</button>
+      <button class="run" id="run-btn">Run scan</button>
+    </nav>
+  </div>
+
+  <div id="app"><div class="loading">Reading results&hellip;</div></div>
+
+  <!-- Run panel: live scan progress streams here -->
+  <div id="runwrap" class="runwrap" hidden>
+    <div class="runbar">
+      <strong id="run-title">Scanning&hellip;</strong>
+      <button class="stopbtn" id="run-stop" hidden>Stop scan</button>
+      <button class="close" id="run-close" hidden>Close</button>
+    </div>
+    <pre id="run-log" class="runlog"></pre>
+  </div>
+</div>
+
+<script>
+const VERSIONS = ["TLS 1.0","TLS 1.1","TLS 1.2","TLS 1.3"];
+const LABELS   = ["1.0","1.1","1.2","1.3"];
+const app = document.getElementById("app");
+let OVERVIEW = null, OPEN = null, TAB = "new";
+
+// Injected by the server.
+const TOKEN = "__SESSION_TOKEN__";
+const WRITABLE = ("__WRITABLE__" === "true");
+let VIEW = "home";
+
+// post sends a state-changing request with the session token.
+async function post(path, body){
+  const r = await fetch(path, {
+    method:"POST",
+    headers:{ "Content-Type":"application/json", "X-Session-Token":TOKEN },
+    body: body ? JSON.stringify(body) : null,
+  });
+  return r;
+}
+
+const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g,
+  c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
+// The signature element.
+function strip(accepted, opts){
+  opts = opts || {};
+  const set = new Set(accepted || []);
+  const cells = VERSIONS.map((v,i) => {
+    const on = set.has(v);
+    const cls = !on ? "" : (i < 2 ? "on bad" : "on");
+    return `<i class="${cls}" title="${v}: ${on ? "accepted" : "refused"}"></i>`;
+  }).join("");
+  const k = opts.big ? " lg" : "";
+  // Labels repeat under every row otherwise, which turns the signature into noise.
+  const labs = opts.labels
+    ? `<span class="vslab${k}">${LABELS.map(l => `<span>${l}</span>`).join("")}</span>` : "";
+  return `<span class="vswrap"><span class="vs${k}">${cells}</span>${labs}</span>`;
+}
+
+function sparkline(history){
+  if(!history || history.length < 2) return "";
+  const vals = history.map(p => p.open);
+  const max = Math.max(...vals, 1), n = vals.length;
+  const W = 88, H = 26, step = W / (n - 1);
+  const pts = vals.map((v,i) => [i*step, H - 2 - (v/max)*(H-6)]);
+  const line = pts.map((p,i) => (i ? "L" : "M") + p[0].toFixed(1) + " " + p[1].toFixed(1)).join(" ");
+  const area = line + ` L${W} ${H} L0 ${H} Z`;
+  return `<svg class="spark" viewBox="0 0 ${W} ${H}" aria-hidden="true">`
+       + `<path class="fill" d="${area}"/><path d="${line}"/></svg>`;
+}
+
+function num(v, label, hot){
+  const zero = v === 0 ? " zero" : "";
+  return `<div class="num${hot && v > 0 ? " hot" : ""}">`
+       + `<div class="v${zero}">${v}</div><div class="k">${label}</div></div>`;
+}
+
+
+/* ---------- Overview: the landing page ---------- */
+
+// The filter bar only offers classes that actually exist on the estate,
+// so it never shows an option that would return nothing.
+const FILTERS = [
+  {k:"vuln",      label:"Vulnerabilities"},
+  {k:"plaintext", label:"Insecure services"},
+  {k:"tls",       label:"Outdated encryption"},
+];
+
+const FIXED_WINDOWS = [
+  {days:7,   label:"7 days"},
+  {days:14,  label:"2 weeks"},
+  {days:30,  label:"30 days"},
+  {days:90,  label:"3 months"},
+];
+
+// resolvedPanel is rendered on its own so changing the time filter
+// repaints just this list rather than rebuilding the page and
+// replaying every entrance animation.
+function resolvedPanel(changes){
+  const inWindow = changes.filter(f => f.daysAgo <= FIXED_WINDOW);
+  const nFixed = inWindow.filter(f => f.kind === "fixed").length;
+  const nNew   = inWindow.filter(f => f.kind === "appeared").length;
+  let h = `<div class="phead"><h3>What changed</h3>`
+    + `<div class="chips">`
+    + FIXED_WINDOWS.map(w =>
+        `<button class="chip${w.days===FIXED_WINDOW?" on":""}" data-win="${w.days}">${w.label}</button>`
+      ).join("")
+    + `</div></div>`;
+
+  if(inWindow.length){
+    h += `<div class="movesum">`
+      + `<span class="mv ok">${nFixed} resolved</span>`
+      + `<span class="mv ${nNew>0?"bad":""}">${nNew} appeared</span></div>`;
+  }
+
+  if(!inWindow.length){
+    const wider = FIXED_WINDOWS.filter(w => w.days > FIXED_WINDOW)
+      .find(w => changes.some(f => f.daysAgo <= w.days));
+    h += `<div class="mini-empty">Nothing resolved in this period.`
+      + (wider ? ` <button class="linkish" data-win="${wider.days}">Try ${wider.label}</button>` : "")
+      + `</div>`;
+  } else {
+    h += `<ul class="fixlist">` + inWindow.slice(0,8).map(f =>
+        `<li class="${f.kind}"><span class="tick">${f.kind==="fixed"?"&#10003;":"&#43;"}</span>`
+        + `<span class="fx-ep">${esc(f.host)}<span class="cport">:${f.port}</span></span>`
+        + `<span class="fx-seg">${esc(f.segment)}</span>`
+        + `<span class="fx-when">${f.daysAgo === 0 ? "today" : f.daysAgo + "d ago"}</span></li>`
+      ).join("") + `</ul>`;
+    if(inWindow.length > 8) h += `<div class="mini-more">+${inWindow.length-8} more</div>`;
+  }
+  return h;
+}
+
+// wireResolved rebinds the chips after the panel repaints.
+function wireResolved(changes){
+  const panel = document.getElementById("resolved-panel");
+  if(!panel) return;
+  panel.querySelectorAll("[data-win]").forEach(b =>
+    b.addEventListener("click", () => {
+      FIXED_WINDOW = parseInt(b.dataset.win);
+      panel.innerHTML = resolvedPanel(changes);
+      panel.classList.add("shown");
+      wireResolved(changes);
+    }));
+}
+
+function renderHome(d){
+  const r = d.rollup || {};
+  const segs = (d.segments || []).filter(s => !s.error);
+  const changes = d.fixed || [];
+
+  const open = r.openEndpoints || 0;
+  const care = r.needCare || 0;
+  const trendDir = trendDirection(r.trend);
+
+  let h = `<div class="home">`;
+
+  /* A single status line, not a hero. The estate's job is to point you
+     at the right network, not restate one network's verdict. */
+  const tone = care > 0 ? "danger" : (open > 0 ? "warn" : "ok");
+  h += `<div class="statusbar ${tone}">`
+    + `<span class="sb-dot"></span>`
+    + `<span class="sb-main">${r.segments || 0} network${(r.segments||0)===1?"":"s"} monitored</span>`
+    + `<span class="sb-sep">/</span>`
+    + `<span class="sb-metric ${open>0?"hot":""}"><b data-count="${open}">0</b> need attention</span>`
+    + (care > 0 ? `<span class="sb-sep">/</span><span class="sb-metric danger"><b data-count="${care}">0</b> need care first</span>` : "")
+    + `<span class="sb-right">`
+    + (trendDir ? `<span class="sb-trend ${trendDir.cls}">${trendDir.arrow} ${trendDir.word}</span>` : "")
+    + `<span class="sb-when">checked ${esc(relTime(r.lastScan))}</span>`
+    + `</span></div>`;
+
+  /* The board: every network at a glance, worst first. This is the one
+     thing a per-segment page can never show. */
+  const board = segs.slice().sort((a,b) =>
+      (b.legacyOnlyEndpoints - a.legacyOnlyEndpoints)
+      || (b.nonCompliantEndpoints - a.nonCompliantEndpoints)
+      || a.name.localeCompare(b.name));
+
+  // What kinds of problem exist across the estate, for the filter bar.
+  const allClasses = new Set();
+  board.forEach(sg => (sg.issues||[]).forEach(t => allClasses.add(t.class)));
+  const shown = board.filter(sg =>
+    (BOARD_FILTER === "all" || (sg.issues||[]).some(t => t.class === BOARD_FILTER))
+    && matchesSearch(sg, SEARCH));
+
+  h += `<div class="sec"><h3>Networks</h3><div class="line"></div>`
+    + `<span class="note">worst first &middot; click to open</span></div>`;
+
+  h += `<div class="controls">` + searchBox("Search networks by name or range\u2026");
+  if(allClasses.size){
+    const opts = [{k:"all", label:"All"}]
+      .concat(FILTERS.filter(f => allClasses.has(f.k)));
+    h += `<div class="filterbar">` + opts.map(o => {
+        const n = o.k === "all" ? board.length
+          : board.filter(sg => (sg.issues||[]).some(t => t.class === o.k)).length;
+        return `<button class="fchip${o.k===BOARD_FILTER?" on":""}" data-filter="${o.k}">`
+          + `${esc(o.label)}<span class="fn">${n}</span></button>`;
+      }).join("") + `</div>`;
+  }
+  h += `</div>`;
+
+  if(!board.length){
+    h += `<div class="empty"><strong>No networks scanned yet</strong>`
+      + `Add one under Settings, then run a scan.</div>`;
+  } else if(!shown.length){
+    h += `<div class="empty"><strong>No networks match</strong>`
+      + (SEARCH ? `Nothing matches &ldquo;${esc(SEARCH)}&rdquo;.`
+                : `Nothing on the estate has that kind of finding right now.`) + `</div>`;
+  } else {
+    h += `<div class="board">` + shown.map((sg,i) => tile(sg,i,r)).join("") + `</div>`;
+  }
+
+  /* movement + zones side by side */
+  h += `<div class="cols">`;
+  h += `<section class="panel" id="resolved-panel">` + resolvedPanel(changes) + `</section>`;
+
+  if(r.zoneLoad && r.zoneLoad.length){
+    const maxZ = Math.max(...r.zoneLoad.map(z => z.open), 1);
+    h += `<section class="panel"><div class="phead"><h3>By zone</h3>`
+      + `<span class="pnote">where risk sits</span></div>`
+      + `<div class="zones">` + r.zoneLoad.map(z =>
+          `<div class="zrow"><span class="zname">${esc(z.name)}</span>`
+          + `<span class="zbar"><i style="width:${Math.round(z.open/maxZ*100)}%" class="${z.care>0?"danger":""}"></i></span>`
+          + `<span class="zn">${z.open}</span></div>`
+        ).join("") + `</div></section>`;
+  }
+  h += `</div></div>`;
+
+  app.innerHTML = h;
+  animateIn();
+  wireResolved(changes);
+  wireSearch(() => renderHome(d));
+  app.querySelectorAll("[data-filter]").forEach(b =>
+    b.addEventListener("click", () => { BOARD_FILTER = b.dataset.filter; renderHome(d); }));
+  app.querySelectorAll("[data-goto]").forEach(el =>
+    el.addEventListener("click", () => openSegment(el.dataset.goto)));
+}
+
+// issueTagRow names what is actually wrong on a network. A count alone
+// says "3 open"; the tags say one of them is MS17-010, which is the
+// difference between a number and a decision.
+function issueTagRow(issues){
+  if(!issues || !issues.length) return "";
+  const show = issues.slice(0,4);
+  return `<span class="t-tags">` + show.map(t =>
+      `<span class="itag ${esc(t.severity)}" title="${t.count} finding(s)">`
+      + `${esc(t.label)}${t.count>1?`<b>${t.count}</b>`:""}</span>`
+    ).join("")
+    + (issues.length > 4 ? `<span class="itag more">+${issues.length-4}</span>` : "")
+    + `</span>`;
+}
+
+function trendDirection(trend){
+  if(!trend || trend.length < 2) return null;
+  const diff = trend[trend.length-1].open - trend[0].open;
+  if(diff < 0) return {cls:"down", arrow:"\u2193", word:"improving"};
+  if(diff > 0) return {cls:"up", arrow:"\u2191", word:"worsening"};
+  return {cls:"flat", arrow:"\u2192", word:"no change"};
+}
+
+// tile is one network on the board. The dot row gives risk a visual
+// weight you can compare across tiles without reading any number.
+function tile(sg, i, r){
+  const open = sg.nonCompliantEndpoints || 0;
+  const care = sg.legacyOnlyEndpoints || 0;
+  const t = care > 0 ? "danger" : (open > 0 ? "warn" : "ok");
+  const dots = open === 0
+    ? `<span class="t-clear">&#10003; clear</span>`
+    : `<span class="t-dots">` + Array.from({length: Math.min(open,10)}, (_,k) =>
+        `<i class="${k < care ? "care" : ""}"></i>`).join("")
+      + (open > 10 ? `<em>+${open-10}</em>` : "") + `</span>`;
+
+  const spark = (sg.history && sg.history.length > 1)
+    ? `<span class="t-spark">${sparkline(sg.history)}</span>` : "";
+
+  return `<button class="tile ${t}" data-goto="${esc(sg.name)}" style="--i:${i}">`
+    + `<span class="t-top"><span class="t-name">${esc(sg.name)}</span>`
+    + (sg.zone ? `<span class="zone ${esc(sg.zone.toLowerCase())}">${esc(sg.zone)}</span>` : "")
+    + `</span>`
+    + `<span class="t-cidr">${esc(sg.cidr)}</span>`
+    + issueTagRow(sg.issues)
+    + dots
+    + `<span class="t-foot">`
+    + `<span class="t-n">${open}<small>open</small></span>`
+    + (care > 0 ? `<span class="t-care">${care} need care</span>`
+                : (open > 0 ? `<span class="t-care safe">all safe to fix</span>` : `<span class="t-care safe">nothing found</span>`))
+    + `</span>`
+    + spark
+    + `</button>`;
+}
+
+function renderOverview(d){
+  const v = d.verdict || {};
+  let h = `<div class="verdict ${esc(v.level||"calm")}">`
+        + `<div class="rule"></div><h2>${esc(v.headline||"")}</h2>`
+        + (v.detail ? `<p>${esc(v.detail)}</p>` : "") + `</div>`;
+
+  const visible = (d.segments || []).filter(sg => matchesSearch(sg, SEARCH));
+
+  h += `<div class="sec"><h3>Segments</h3><div class="line"></div>`
+     + `<span class="note">${SEARCH ? `${visible.length} of ${d.segments.length}` : `${d.segments.length} scanned`}`
+     + ` &middot; ordered by what needs attention</span></div>`;
+
+  h += `<div class="controls">` + searchBox("Search by name, range, owner or zone\u2026") + `</div>`;
+
+  if(!d.segments.length){
+    h += `<div class="empty"><strong>Nothing to show yet</strong>`
+       + `Run a scan, then reload this page.</div>`;
+  } else if(!visible.length){
+    h += `<div class="empty"><strong>No segments match</strong>`
+       + `Nothing matches &ldquo;${esc(SEARCH)}&rdquo;.</div>`;
+  } else {
+    h += visible.map(s => {
+      if(s.error) return `<div class="seg"><div class="id"><div class="nm">${esc(s.name)}</div>`
+        + `<div class="sub err">${esc(s.error)}</div></div></div>`;
+      const zone = s.zone ? `<span class="zone ${esc(s.zone.toLowerCase())}">${esc(s.zone)}</span>` : "";
+      const sub = [s.cidr, s.owner].filter(Boolean).map(esc).join("  &middot;  ");
+      const danger = s.legacyOnlyEndpoints > 0;
+      const risk = s.riskCount
+        ? `<div class="risk${danger ? " danger" : ""}">${strip(s.riskPattern)}`
+          + `<span class="cnt"><b>${s.riskCount}</b>`
+          + `<span class="lab">${danger ? "would break" : "fixable"}</span></span></div>`
+        : `<div class="risk"><span class="cnt"><b class="zero">&mdash;</b>`
+          + `<span class="lab">no legacy</span></span></div>`;
+      return `<button class="seg${s.newHighOrCritical > 0 ? " hot" : ""}" data-seg="${esc(s.name)}">`
+        + `<div class="id"><div class="nm">${esc(s.name)}${zone}</div><div class="sub">${sub}</div></div>`
+        + risk
+        + num(s.new, "new", true)
+        + num(s.open, "open")
+        + `<div>${sparkline(s.history)}</div>`
+        + `<div class="chev">&rsaquo;</div></button>`;
+    }).join("");
+  }
+
+  h += `<div class="legend">`
+     + `<div class="it">${strip(["TLS 1.0","TLS 1.1","TLS 1.2"],{labels:true})}`
+     + `<span>legacy <em>and</em> modern &mdash; disabling legacy is safe</span></div>`
+     + `<div class="it">${strip(["TLS 1.0"],{labels:true})}`
+     + `<span>legacy only &mdash; disabling it takes the service offline</span></div></div>`;
+
+  app.innerHTML = h;
+  wireSearch(() => renderOverview(d));
+  app.querySelectorAll("[data-seg]").forEach(b =>
+    b.addEventListener("click", () => openSegment(b.dataset.seg)));
+}
+
+function bucket(f){
+  if(f.status === "fixed") return "fixed";
+  if(f.status === "new")   return "new";
+  return "open";
+}
+
+// Findings are grouped by the action they require, not by host: forty
+// rows saying "accepts TLS 1.0" is a wall, two rows saying what to do
+// about them is a decision.
+const ACTIONS = {
+  "enable-modern-tls-first": {
+    key:"migrate", label:"Needs preparation before fixing", tone:"danger",
+    lead:"These only understand the old protocol. Switching it off without upgrading them first would take the service offline.",
+    tech:"Enable TLS 1.2, confirm clients connect, then remove TLS 1.0/1.1."
+  },
+  "disable-legacy-tls-safe": {
+    key:"safe", label:"Can be fixed today", tone:"ok",
+    lead:"These already understand the current protocol, so the old one can be switched off without interrupting anyone.",
+    tech:"Disable TLS 1.0/1.1 on the server or load balancer."
+  }
+};
+
+function actionOf(f){
+  // A named vulnerability outranks everything: it is remotely
+  // exploitable today, not a configuration weakness.
+  if(f.check === "smbv1_enabled" && f.discriminator === "MS17-010 confirmed vulnerable")
+    return {key:"ms17confirmed", label:"Patch now — MS17-010 confirmed", tone:"danger",
+            lead:"CONFIRMED vulnerable to MS17-010 (EternalBlue) — verified, not estimated. This is the exact flaw WannaCry and NotPetya used to spread. One unpatched host can compromise the whole segment.",
+            tech:"Apply KB4012212 (or later) and disable SMBv1 immediately. Isolate the host until patched."};
+  if(f.check === "smbv1_enabled" && f.remediationGroup === "appliance")
+    return {key:"smbappliance", label:"Disable SMBv1 (printer/appliance)", tone:"warn",
+            lead:"This looks like a printer or appliance with SMBv1 on. It is not an MS17-010 risk, but SMBv1 has no encryption or signing — turn it off in the device's admin panel if the vendor allows.",
+            tech:"Disable SMBv1/CIFS in the device's management interface."};
+  if(f.check === "smbv1_enabled" && f.remediationGroup === "non-windows")
+    return {key:"smbnonwin", label:"Disable SMBv1 (non-Windows host)", tone:"warn",
+            lead:"SMBv1 is enabled on this non-Windows host. It is not vulnerable to MS17-010 (EternalBlue), but SMBv1 exposes credentials and file traffic and should be turned off.",
+            tech:"Disable SMBv1 on the host (e.g. set 'server min protocol = SMB2' in Samba)."};
+  if(f.check === "smbv1_enabled")
+    return {key:"ms17010", label:"Disable SMBv1, check MS17-010", tone:"danger",
+            lead:"SMBv1 is enabled here — an obsolete protocol with no encryption or signing. On Windows it is also the flaw EternalBlue exploits, so confirm the MS17-010 patch on these hosts.",
+            tech:"Disable SMBv1. On Windows, confirm KB4012212 or later is installed."};
+  if(f.class === "plaintext")
+    return {key:"cleartext", label:"Turn off insecure services", tone:"danger",
+            lead:"These send passwords and commands as readable text. Anyone able to watch the network can capture them.",
+            tech:"Disable telnet/FTP and use SSH or SFTP instead."};
+
+  const a = ACTIONS[f.remediationGroup];
+  if(a) return a;
+  if(f.check === "certificate_expiry")
+    return {key:"cert", label:"Certificate expiring", tone:"warn",
+            lead:"The identity certificate is close to running out. When it expires, users get security warnings and the service may stop.",
+            tech:"Renew and install the certificate before the expiry date."};
+  return {key:"other", label:"Needs review", tone:"warn", lead:"", tech:""};
+}
+
+function groupByAction(findings){
+  const out = new Map();
+  findings.filter(f => f.status !== "fixed").forEach(f => {
+    const a = actionOf(f);
+    if(!out.has(a.key)) out.set(a.key, {action:a, items:[]});
+    out.get(a.key).items.push(f);
+  });
+  // Endpoints that would go offline lead: same severity as the rest,
+  // but the expensive one to act on.
+  const order = ["ms17confirmed","ms17010","cleartext","smbnonwin","migrate","safe","smbappliance","cert","other"];
+  return order.filter(k => out.has(k)).map(k => out.get(k));
+}
+
+// endpoints() counts distinct host:port, since one endpoint accepting
+// both obsolete versions produces two findings but is one service.
+function endpoints(items){
+  return new Set(items.map(f => f.host + ":" + f.port)).size;
+}
+
+function relTime(iso){
+  if(!iso) return "";
+  const then = new Date(iso), now = new Date();
+  const mins = Math.round((now - then) / 60000);
+  if(mins < 2) return "just now";
+  if(mins < 60) return mins + " min ago";
+  const hrs = Math.round(mins/60);
+  if(hrs < 24) return hrs + (hrs===1?" hour ago":" hours ago");
+  const days = Math.round(hrs/24);
+  return days + (days===1?" day ago":" days ago");
+}
+
+/* ---------- fast read (default) ---------- */
+
+function renderSegmentFast(rep){
+  const d = rep.delta || {}, c = d.counts || {};
+  const findings = rep.findings || [];
+  const groups = groupByAction(findings);
+
+  const openItems = findings.filter(f => f.status !== "fixed");
+  const totalOpen = endpoints(openItems);
+  const migrate = groups.find(g => g.action.key === "migrate");
+  const safe    = groups.find(g => g.action.key === "safe");
+  const nMigrate = migrate ? endpoints(migrate.items) : 0;
+  const nSafe    = safe ? endpoints(safe.items) : 0;
+  const oldest   = c.oldestOpenDays || 0;
+
+  // Progress is measured against the worst this segment has been, so
+  // the bar answers "how far have we come" rather than just "how much
+  // is left" — the question someone unfamiliar with the subject asks.
+  const seg = (OVERVIEW && OVERVIEW.segments || []).find(x => x.name === rep.scope.name);
+  const history = seg ? (seg.history || []) : [];
+  // A first scan has nothing to compare against, so it cannot show
+  // progress. Claiming "1 of 4 fixed" on a baseline is simply wrong.
+  const hasHistory = history.length > 1 && !d.isBaseline;
+  const peak = hasHistory ? Math.max(...history.map(p => p.open), totalOpen) : totalOpen;
+  const resolved = hasHistory ? Math.max(0, peak - totalOpen) : 0;
+  const pct = (hasHistory && peak > 0) ? Math.round((resolved / peak) * 100) : 0;
+
+  // Plain language first. Someone who has never heard of TLS should
+  // still learn what the situation is from this line.
+  const smbv1 = openItems.filter(f => f.check === "smbv1_enabled");
+  const smbv1Confirmed = smbv1.filter(f => f.discriminator === "MS17-010 confirmed vulnerable");
+  const cleartext = openItems.filter(f => f.class === "plaintext");
+
+  let headline, sub, tone;
+  if(totalOpen === 0){
+    headline = "Nothing outstanding on this network";
+    sub = "No service here is running an outdated or unencrypted protocol.";
+    tone = "ok";
+  } else if(smbv1Confirmed.length){
+    // A confirmed MS17-010 host is the most serious thing the scanner
+    // can find, so it takes the headline outright.
+    const n = new Set(smbv1Confirmed.map(f => f.host)).size;
+    headline = `${n} machine${n===1?" is":"s are"} CONFIRMED vulnerable to MS17-010 (EternalBlue)`;
+    sub = `This is the WannaCry flaw and it is confirmed, not estimated. Patch and isolate these hosts now.`;
+    tone = "danger";
+  } else if(smbv1.length){
+    const n = new Set(smbv1.map(f => f.host)).size;
+    headline = `${n} machine${n===1?" has":"s have"} SMBv1 enabled`;
+    sub = `Disable SMBv1 first. On Windows hosts, confirm the MS17-010 patch — an unpatched one is critical.`;
+    tone = "danger";
+  } else if(cleartext.length){
+    const n = new Set(cleartext.map(f => f.host + ":" + f.port)).size;
+    headline = `${n} service${n===1?" is":"s are"} sending data in clear text`;
+    sub = "Passwords and commands on these are readable by anyone watching the network.";
+    tone = "danger";
+  } else {
+    headline = `${totalOpen} ${totalOpen===1?"service is":"services are"} using outdated encryption`;
+    sub = nMigrate > 0
+      ? `${nMigrate} of them would stop working if this were switched off without preparation.`
+      : `All of them can be updated safely without interrupting anyone.`;
+    tone = nMigrate > 0 ? "danger" : "warn";
+  }
+
+  let h = `<div class="detail">`
+    + segHeader(rep, "fast")
+    + notices(rep, d);
+
+  h += `<section class="hero ${tone}">`
+    + `<div class="live"><span class="dot"></span>Last checked ${esc(relTime(rep.finishedAt))}</div>`
+    + `<h2 class="heroline">${esc(headline)}</h2>`
+    + `<p class="herosub">${esc(sub)}</p>`;
+
+  if(hasHistory && peak > 0){
+    h += `<div class="progress">`
+      + `<div class="pbar"><span class="pfill" style="--pct:${pct}%"></span></div>`
+      + `<div class="pmeta"><strong class="pnum" data-count="${resolved}">0</strong> of ${peak} fixed`
+      + `<span class="ppct">${pct}%</span></div></div>`;
+  }
+
+  h += `<div class="statrow">`
+    + (hasHistory ? stat(resolved, "fixed so far", "ok")
+                  : stat(totalOpen, "found", ""))
+    + stat(totalOpen, hasHistory ? "still open" : "need attention", totalOpen>0?"warn":"")
+    + stat(nMigrate, "need care", nMigrate>0?"danger":"")
+    + stat(oldest ? oldest : "\u2014", "days oldest", oldest>90?"danger":"")
+    + `</div>`;
+
+  if(history.length > 1){
+    h += `<div class="trend">`
+      + `<span class="trendlab">Activity, last ${history.length} checks</span>`
+      + trendline(history) + `</div>`;
+  }
+  h += `</section>`;
+
+  h += `<div class="sec"><h3>Needs attention</h3><div class="line"></div>`
+    + `<span class="note">grouped by what has to happen</span></div>`;
+
+  if(!groups.length){
+    h += `<div class="empty"><strong>Nothing outstanding</strong>`
+      + `Every service tested is using a current protocol.</div>`;
+  } else {
+    h += groups.map((g,i) => actionCard(g,i)).join("");
+  }
+
+  h += `</div>`;
+  app.innerHTML = h;
+  wireSegHeader(rep);
+  animateIn();
+
+  app.querySelectorAll("[data-acc]").forEach(btn =>
+    btn.addEventListener("click", () => {
+      const body = document.getElementById("acc-" + btn.dataset.acc);
+      const open = body.hasAttribute("hidden");
+      if(open) body.removeAttribute("hidden"); else body.setAttribute("hidden","");
+      btn.setAttribute("aria-expanded", String(open));
+    }));
+  window.scrollTo(0,0);
+}
+
+// animateIn counts the numbers up and reveals cards in sequence. It is
+// short on purpose: motion should signal a live system, not delay
+// someone trying to read.
+function animateIn(){
+  const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if(reduce){
+    app.querySelectorAll("[data-count]").forEach(el => el.textContent = el.dataset.count);
+    app.querySelectorAll(".acard,.hero,.panel").forEach(el => el.classList.add("shown"));
+    return;
+  }
+  app.querySelectorAll("[data-count]").forEach(el => {
+    const target = parseInt(el.dataset.count) || 0;
+    const dur = 520; const t0 = performance.now();
+    const tick = (t) => {
+      const k = Math.min(1, (t - t0)/dur);
+      const eased = 1 - Math.pow(1-k, 3);
+      el.textContent = Math.round(target * eased);
+      if(k < 1) requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  });
+  const hero = app.querySelector(".hero");
+  if(hero) requestAnimationFrame(() => hero.classList.add("shown"));
+  app.querySelectorAll(".acard,.panel").forEach((el,i) =>
+    setTimeout(() => el.classList.add("shown"), 90 + i*70));
+}
+
+function stat(value, label, tone){
+  const numeric = typeof value === "number";
+  const inner = numeric ? `<span data-count="${value}">0</span>` : value;
+  return `<div class="stat ${tone}"><div class="sv">${inner}</div>`
+       + `<div class="sl">${esc(label)}</div></div>`;
+}
+
+function actionCard(g, idx){
+  const a = g.action;
+  const n = endpoints(g.items);
+  const rows = g.items.slice().sort((x,y) => (y.daysOpen||0) - (x.daysOpen||0));
+  return `<div class="acard ${a.tone}">`
+    + `<button class="ahead" data-acc="${idx}" aria-expanded="false">`
+    + `<span class="amark"></span>`
+    + `<span class="atext"><span class="alabel">${esc(a.label)}</span>`
+    + `<span class="alead">${esc(a.lead)}</span>`
+    + (a.tech ? `<span class="atech">${esc(a.tech)}</span>` : "")
+    + `</span>`
+    + `<span class="acount">${n}<small>${n===1?"endpoint":"endpoints"}</small></span>`
+    + `<span class="achev">&#9662;</span></button>`
+    + `<div class="abody" id="acc-${idx}" hidden>`
+    + rows.map(f => compactRow(f)).join("")
+    + `</div></div>`;
+}
+
+function compactRow(f){
+  const showStrip = f.class !== "plaintext" && f.class !== "vuln"
+    && Array.isArray(f.acceptedVersions) && f.acceptedVersions.length;
+  const age = f.daysOpen ? `${f.daysOpen}d` : "new";
+  return `<div class="crow">`
+    + `<span class="cep">${esc(f.host)}<span class="cport">:${f.port}</span></span>`
+    + (showStrip ? strip(f.acceptedVersions) : `<span class="cnostrip">&mdash;</span>`)
+    + `<span class="cdesc">${esc(f.description)}</span>`
+    + `<span class="cage${f.daysOpen>90?" old":""}">${age}</span>`
+    + `</div>`;
+}
+
+// trendline draws open findings across recent scans. Going down means
+// the control is working; flat means findings are detected but not
+// remediated, which is itself the finding.
+function trendline(history){
+  const vals = history.map(p => p.open);
+  const max = Math.max(...vals, 1), n = vals.length;
+  const W = 260, H = 40, pad = 3, step = W/(n-1);
+  const pts = vals.map((v,i) => [i*step, H - pad - (v/max)*(H-pad*2-6)]);
+  const line = pts.map((p,i) => (i?"L":"M") + p[0].toFixed(1) + " " + p[1].toFixed(1)).join(" ");
+  const area = line + ` L${W} ${H} L0 ${H} Z`;
+  const last = pts[pts.length-1];
+  const dir = vals[vals.length-1] - vals[0];
+  const cls = dir < 0 ? "down" : (dir > 0 ? "up" : "flat");
+  return `<svg class="trendsvg ${cls}" viewBox="0 0 ${W} ${H}" aria-hidden="true">`
+    + `<path class="tfill" d="${area}"/><path class="tline" d="${line}"/>`
+    + `<circle class="tdot" cx="${last[0].toFixed(1)}" cy="${last[1].toFixed(1)}" r="3"/></svg>`
+    + `<span class="trenddir ${cls}">${dir<0?"improving":(dir>0?"rising":"flat")}</span>`;
+}
+
+/* ---------- detailed view ---------- */
+
+function renderSegmentDetail(rep){
+  const d = rep.delta || {};
+  const findings = rep.findings || [];
+  const groups = { new:[], open:[], fixed:[] };
+  findings.forEach(f => groups[bucket(f)].push(f));
+  const rank = {critical:0,high:1,medium:2,low:3,info:4};
+  groups.new.sort((a,b) => (rank[a.severity]??9) - (rank[b.severity]??9));
+  groups.open.sort((a,b) => (b.daysOpen||0) - (a.daysOpen||0));
+
+  let h = `<div class="detail">`
+    + segHeader(rep, "detail")
+    + notices(rep, d);
+
+  h += `<div class="legend"><div class="it">${strip(["TLS 1.0","TLS 1.2"],{labels:true})}`
+    + `<span>Each finding shows which protocol versions the endpoint accepted. `
+    + `Red cells are obsolete.</span></div></div>`;
+
+  h += `<div class="tabs" role="tablist">`
+    + tab("new","New",groups.new.length)
+    + tab("open","Open",groups.open.length)
+    + tab("fixed","Resolved",groups.fixed.length)
+    + `</div><div id="rows"></div></div>`;
+
+  app.innerHTML = h;
+  wireSegHeader(rep);
+  app.querySelectorAll(".tabs button").forEach(b =>
+    b.addEventListener("click", () => { TAB = b.dataset.tab; paint(groups); }));
+  paint(groups);
+  window.scrollTo(0,0);
+}
+
+function segHeader(rep, mode){
+  const d = rep.delta || {};
+  const when = relTime(rep.finishedAt);
+  const since = d.isBaseline ? "first scan"
+    : (d.daysSincePrevious > 0 ? `${d.daysSincePrevious}d since previous scan` : "vs previous scan");
+  const zone = rep.zone ? `<span class="zone ${esc(rep.zone.toLowerCase())}">${esc(rep.zone)}</span>` : "";
+  const meta = [rep.scope.cidr, when, since, rep.owner].filter(Boolean).map(esc).join("  &middot;  ");
+  const toggle = mode === "fast"
+    ? `<button class="ghost" id="to-detail">Detailed view</button>`
+    : `<button class="ghost" id="to-fast">&larr; Summary</button>`;
+  return `<div class="dhead"><div class="dtitle">`
+    + `<h2>${esc(rep.scope.name || "Segment")}${zone}</h2>`
+    + `<div class="m">${meta}</div></div>`
+    + `<div class="dhead-actions">${toggle}`
+    + `<a class="ghost" href="/api/segment/csv?name=${encodeURIComponent(rep.scope.name)}" download>Download CSV</a>`
+    + `<button class="ghost" id="back">All segments</button>`
+    + `</div></div>`;
+}
+
+function wireSegHeader(rep){
+  const back = document.getElementById("back");
+  if(back) back.addEventListener("click", () => {
+    OPEN = null; renderOverview(OVERVIEW); window.scrollTo(0,0);
+  });
+  const toDetail = document.getElementById("to-detail");
+  if(toDetail) toDetail.addEventListener("click", () => { TAB="new"; renderSegmentDetail(rep); });
+  const toFast = document.getElementById("to-fast");
+  if(toFast) toFast.addEventListener("click", () => renderSegmentFast(rep));
+}
+
+function notices(rep, d){
+  let h = "";
+  if(rep.scanner && rep.scanner.position === "routed"){
+    h += `<div class="pos"><strong>Scanned across a router.</strong> `
+       + `A firewall between the scanner and this segment may have blocked ports silently, `
+       + `so an absent finding here is not proof of compliance.</div>`;
+  }
+  if(d.daysSincePrevious >= 14){
+    h += `<div class="pos">${d.daysSincePrevious} days since this segment was last scanned. `
+       + `A finding marked new appeared somewhere in that window, not necessarily today.</div>`;
+  }
+  return h;
+}
+
+function tab(id,label,n){
+  return `<button role="tab" data-tab="${id}" aria-selected="${TAB===id}">`
+       + `${label}<span class="ct">${n}</span></button>`;
+}
+
+// paint renders the active tab's findings grouped into category
+// sections — vulnerabilities, insecure services, outdated encryption —
+// so the kinds of problem read at a glance instead of one flat list.
+function paint(groups){
+  app.querySelectorAll(".tabs button").forEach(b =>
+    b.setAttribute("aria-selected", String(b.dataset.tab === TAB)));
+  const rows = groups[TAB] || [];
+  const box = document.getElementById("rows");
+
+  if(!rows.length){
+    const msg = { new:["Nothing new","No finding appeared since the previous scan."],
+                  open:["No open findings","This segment has nothing outstanding."],
+                  fixed:["Nothing resolved","No finding disappeared since the previous scan."] }[TAB];
+    box.innerHTML = `<div class="empty"><strong>${msg[0]}</strong>${msg[1]}</div>`;
+    return;
+  }
+
+  // Bucket by category. A confirmed MS17-010 host is split out so it
+  // leads its own section rather than hiding among other SMBv1 hosts.
+  const cats = [
+    { key:"ms17",   title:"Critical vulnerability — MS17-010",  tone:"danger",
+      note:"Confirmed EternalBlue exposure. Patch first.",
+      match:f => f.check === "smbv1_enabled" && f.discriminator === "MS17-010 confirmed vulnerable" },
+    { key:"smb",    title:"SMBv1 enabled",                       tone:"danger",
+      note:"Obsolete file-sharing protocol; disable it.",
+      match:f => f.check === "smbv1_enabled" },
+    { key:"plain",  title:"Insecure services",                   tone:"danger",
+      note:"Telnet or FTP sending data in clear text.",
+      match:f => f.class === "plaintext" },
+    { key:"tls",    title:"Outdated encryption",                 tone:"warn",
+      note:"Endpoints still accepting obsolete TLS.",
+      match:f => f.class === "tls" },
+    { key:"other",  title:"Other findings",                      tone:"",
+      note:"",
+      match:f => true },
+  ];
+
+  const rank = {critical:0,high:1,medium:2,low:3,info:4};
+  const used = new Set();
+  let h = "";
+
+  for(const cat of cats){
+    const items = rows.filter(f => !used.has(f) && cat.match(f));
+    if(!items.length) continue;
+    items.forEach(f => used.add(f));
+    items.sort((a,b) => (rank[a.severity]??9) - (rank[b.severity]??9)
+                     || (b.daysOpen||0) - (a.daysOpen||0));
+
+    const worst = items.reduce((w,f) => (rank[f.severity]??9) < (rank[w]??9) ? f.severity : w, "info");
+    h += `<section class="catsec ${cat.tone}">`
+      + `<header class="cathead">`
+      + `<span class="catdot ${esc(worst)}"></span>`
+      + `<h3>${esc(cat.title)}</h3>`
+      + `<span class="catcount">${items.length}</span>`
+      + (cat.note ? `<span class="catnote">${esc(cat.note)}</span>` : "")
+      + `</header>`
+      + `<div class="catbody">` + items.map(findingCard).join("") + `</div>`
+      + `</section>`;
+  }
+
+  box.innerHTML = h;
+}
+
+// findingCard renders one finding row inside a category section.
+function findingCard(f){
+  const danger = (f.remediation||"").startsWith("WARNING");
+  const showStrip = f.class !== "plaintext" && f.class !== "vuln"
+    && Array.isArray(f.acceptedVersions) && f.acceptedVersions.length;
+  const a = actionOf(f);
+  return `<article class="find ${esc(f.severity)}">`
+    + `<div class="fmain">`
+    + `<span class="sev ${esc(f.severity)}">${esc(f.severity)}</span>`
+    + `<span class="ep">${esc(f.host)}<span class="cport">:${f.port}</span></span>`
+    + (showStrip ? strip(f.acceptedVersions) : `<span class="cnostrip">&mdash;</span>`)
+    + `<span class="desc">${esc(f.description)}</span>`
+    + (f.daysOpen ? `<span class="age${f.daysOpen>90?" old":""}">${f.daysOpen}d</span>` : "")
+    + `</div>`
+    + `<div class="fmeta">`
+    + `<span class="pill ${a.tone}">${esc(a.label)}</span>`
+    + (f.compliance||[]).map(c => `<span class="tag">${esc(c)}</span>`).join("")
+    + (f.evidence ? `<span class="ev">${esc(f.evidence)}</span>` : "")
+    + `</div>`
+    + (f.remediation
+        ? `<details class="fix${danger?" danger":""}"><summary>How to fix</summary>`
+          + `<p>${esc(f.remediation)}</p></details>`
+        : "")
+    + `</article>`;
+}
+
+async function openSegment(name){
+  app.innerHTML = `<div class="loading">Loading ${esc(name)}&hellip;</div>`;
+  try{
+    const r = await fetch("/api/segment?name=" + encodeURIComponent(name));
+    if(!r.ok) throw new Error(await r.text());
+    OPEN = name; TAB = "new";
+    renderSegmentFast(await r.json());
+  }catch(e){
+    app.innerHTML = `<div class="empty"><strong>Could not load ${esc(name)}</strong>${esc(e.message)}</div>`;
+  }
+}
+
+/* ---------- segments view ---------- */
+let CONFIG = null, EDITING = null;  // EDITING: null=list, ""=new, "<name>"=edit
+// SELECTED holds the segment names ticked for the next scan.
+let SELECTED = new Set();
+let FIXED_WINDOW = 30;  // days shown in "recently fixed"
+let BOARD_FILTER = "all";   // all | tls | plaintext | vuln
+let SEARCH = "";            // free-text filter on name / range / owner
+
+// matchesSearch tests a segment against the search box. Matching on
+// range as well as name means "10.60" finds a network whose name you
+// cannot remember.
+function matchesSearch(sg, q){
+  if(!q) return true;
+  q = q.toLowerCase();
+  return (sg.name||"").toLowerCase().includes(q)
+      || (sg.cidr||"").toLowerCase().includes(q)
+      || (sg.owner||"").toLowerCase().includes(q)
+      || (sg.zone||"").toLowerCase().includes(q);
+}
+
+// searchBox renders the input once; callers wire it to their own list.
+function searchBox(placeholder){
+  return `<div class="searchwrap">`
+    + `<svg class="sicon" viewBox="0 0 16 16" aria-hidden="true">`
+    + `<circle cx="7" cy="7" r="5"/><path d="M11 11l4 4"/></svg>`
+    + `<input type="search" id="searchbox" placeholder="${esc(placeholder)}" `
+    + `value="${esc(SEARCH)}" autocomplete="off" spellcheck="false">`
+    + (SEARCH ? `<button class="sclear" id="searchclear" aria-label="Clear">&times;</button>` : "")
+    + `</div>`;
+}
+
+// wireSearch keeps focus and caret position across repaints, so typing
+// is uninterrupted even though the list re-renders on every keystroke.
+function wireSearch(repaint){
+  const box = document.getElementById("searchbox");
+  if(!box) return;
+  box.addEventListener("input", () => {
+    SEARCH = box.value;
+    const pos = box.selectionStart;
+    repaint();
+    const again = document.getElementById("searchbox");
+    if(again){ again.focus(); again.setSelectionRange(pos, pos); }
+  });
+  const clear = document.getElementById("searchclear");
+  if(clear) clear.addEventListener("click", () => {
+    SEARCH = ""; repaint();
+    const again = document.getElementById("searchbox");
+    if(again) again.focus();
+  });
+}
+let SELECTION_SEEDED = false;
+
+function seedSelection(cfg){
+  if(SELECTION_SEEDED) return;
+  (cfg.segments || []).filter(s => s.enabled).forEach(s => SELECTED.add(s.name));
+  SELECTION_SEEDED = true;
+}
+
+async function loadConfig(){
+  const r = await fetch("/api/config");
+  if(!r.ok) throw new Error(await r.text());
+  return r.json();
+}
+
+async function showSegments(){
+  app.innerHTML = `<div class="loading">Loading segments&hellip;</div>`;
+  try{ CONFIG = await loadConfig(); }
+  catch(e){
+    app.innerHTML = `<div class="empty"><strong>Could not read the config</strong>${esc(e.message)}</div>`;
+    return;
+  }
+  seedSelection(CONFIG);
+  renderSegments();
+}
+
+function renderSegments(){
+  const segs = CONFIG.segments || [];
+  const defPorts = (CONFIG.defaultPorts || []).join(", ") || "none";
+  let h = `<div class="sec"><h3>Configured segments</h3><div class="line"></div>`
+    + `<span class="note">${segs.length} in ${esc(CONFIG.path)}</span>`
+    + `<button class="addbtn" id="add-seg">+ Add segment</button></div>`;
+
+  if(segs.length){
+    h += `<table class="segtable"><thead><tr>`
+      + `<th class="ck"><input type="checkbox" id="seg-all" title="Select all"></th>`
+      + `<th>Segment</th><th>Range</th><th>Zone</th><th>Owner</th><th>Ports</th><th></th>`
+      + `</tr></thead><tbody>`
+      + segs.map(s => {
+          const off = s.enabled ? "" : " off";
+          // Show what the segment actually scans, in words.
+          let ports;
+          if(Array.isArray(s.ports) && s.ports.length){
+            ports = s.ports.join(", ");
+          } else if(s.profile){
+            ports = `${esc(s.profile)}`;
+          } else {
+            ports = `default (${esc(defPorts)})`;
+          }
+          const box = s.enabled
+            ? `<input type="checkbox" class="seg-ck" value="${esc(s.name)}" checked>`
+            : `<input type="checkbox" class="seg-ck" value="${esc(s.name)}" disabled title="disabled">`;
+          return `<tr class="${off.trim()}">`
+            + `<td class="ck">${box}</td>`
+            + `<td class="nm">${esc(s.name)}${s.enabled?"":" <span class='tag'>disabled</span>"}</td>`
+            + `<td class="rng">${esc(s.cidr)}</td>`
+            + `<td>${esc(s.zone||"—")}</td>`
+            + `<td>${esc(s.owner||"—")}</td>`
+            + `<td class="rng">${ports}</td>`
+            + `<td class="acts">`
+            + `<button class="mini" data-edit="${esc(s.name)}">Edit</button>`
+            + `<button class="mini danger" data-del="${esc(s.name)}">Delete</button>`
+            + `</td></tr>`;
+        }).join("")
+      + `</tbody></table>`;
+  } else {
+    h += `<div class="empty"><strong>No segments yet</strong>Add one to start scanning.</div>`;
+  }
+
+  h += `<div class="segbar"><span class="segmsg" id="seg-scan-msg"></span></div>`;
+  h += `<div id="editor-slot"></div>`;
+  app.innerHTML = h;
+
+  // Reflect the persistent selection onto the freshly-rendered boxes, so switching away and back keeps the ticks.
+  app.querySelectorAll(".seg-ck:not(:disabled)").forEach(c => {
+    c.checked = SELECTED.has(c.value);
+    c.addEventListener("change", () => {
+      if(c.checked) SELECTED.add(c.value); else SELECTED.delete(c.value);
+      syncSelectAll();
+    });
+  });
+  syncSelectAll();
+
+  document.getElementById("add-seg").addEventListener("click", () => { EDITING=""; renderEditor(null); });
+  app.querySelectorAll("[data-edit]").forEach(b =>
+    b.addEventListener("click", () => {
+      EDITING = b.dataset.edit;
+      renderEditor(segs.find(s => s.name === EDITING));
+    }));
+  app.querySelectorAll("[data-del]").forEach(b =>
+    b.addEventListener("click", () => deleteSegment(b.dataset.del)));
+
+  const all = document.getElementById("seg-all");
+  if(all) all.addEventListener("change", () => {
+    app.querySelectorAll(".seg-ck:not(:disabled)").forEach(c => {
+      c.checked = all.checked;
+      if(all.checked) SELECTED.add(c.value); else SELECTED.delete(c.value);
+    });
+  });
+}
+
+// syncSelectAll ticks the header box only when every enabled row is selected.
+function syncSelectAll(){
+  const all = document.getElementById("seg-all");
+  if(!all) return;
+  const boxes = Array.from(app.querySelectorAll(".seg-ck:not(:disabled)"));
+  all.checked = boxes.length > 0 && boxes.every(c => c.checked);
+}
+
+function renderEditor(seg){
+  const s = seg || {name:"",cidr:"",profile:"",ports:[],zone:"",owner:"",tags:[],
+                    concurrency:0,timeoutSeconds:0,enabled:true};
+  const profiles = CONFIG.profiles || [];
+  const defPorts = (CONFIG.defaultPorts || []).join(", ") || "none set";
+
+  // The dropdown explains what each choice scans, so "(default)" and "web" aren't opaque.
+  const hasCustom = Array.isArray(s.ports) && s.ports.length > 0;
+  const defOpt = `<option value=""${(!s.profile && !hasCustom)?" selected":""}>Default — ${esc(defPorts)}</option>`;
+  const profOpts = profiles.map(p => {
+    const desc = p.description ? ` (${p.description})` : "";
+    const portList = (p.ports||[]).join(", ");
+    return `<option value="${esc(p.name)}"${p.name===s.profile?" selected":""}>`
+      + `${esc(p.name)} — ${esc(portList)}${esc(desc)}</option>`;
+  }).join("");
+  const customOpt = `<option value="__custom__"${hasCustom?" selected":""}>Custom ports…</option>`;
+  const opts = defOpt + profOpts + customOpt;
+
+  const slot = document.getElementById("editor-slot");
+  slot.innerHTML = `<div class="backdrop" id="modal-backdrop"><div class="editor" role="dialog" aria-modal="true">`
+    + `<div class="ehead"><h3>${seg ? "Edit "+esc(seg.name) : "New segment"}</h3>`
+    + `<button class="exit" id="f-x" aria-label="Close">&times;</button></div>`
+    + `<div class="frow">`
+    + field("name","Name",s.name,"text","e.g. cde-payments")
+    + field("cidr","Network range",s.cidr,"text","e.g. 10.20.5.0/24")
+    + `</div>`
+    + `<div class="field"><label>Ports <span class="hint">what this segment scans</span></label>`
+    + `<select id="f-profile">${opts}</select></div>`
+    + `<div class="field" id="custom-ports-field"${hasCustom?"":" style='display:none'"}>`
+    + `<label>Custom ports <span class="hint">comma-separated, e.g. 3306 for MySQL only</span></label>`
+    + `<input id="f-ports" type="text" value="${esc((s.ports||[]).join(', '))}" placeholder="3306, 33060"></div>`
+    + `<div class="frow">`
+    + field("zone","Zone",s.zone,"text","cde, dmz, internal…")
+    + field("owner","Owner",s.owner,"text","team@example.com")
+    + `</div>`
+    + `<div class="field"><label>Tags <span class="hint">comma-separated</span></label>`
+    + `<input id="f-tags" type="text" value="${esc((s.tags||[]).join(', '))}" placeholder="pci, critical"></div>`
+    + `<div class="frow">`
+    + field("concurrency","Concurrency","","number","blank = default")
+    + field("timeout","Timeout (s)","","number","blank = default")
+    + `</div>`
+    + `<label class="fcheck"><input type="checkbox" id="f-enabled"${s.enabled?" checked":""}> Enabled</label>`
+    + `<div class="buttons"><button class="save" id="f-save">Save</button>`
+    + `<button class="cancel" id="f-cancel">Cancel</button></div>`
+    + `<div class="formerr" id="f-err"></div></div></div>`;
+
+  if(s.concurrency) document.getElementById("f-concurrency").value = s.concurrency;
+  if(s.timeoutSeconds) document.getElementById("f-timeout").value = s.timeoutSeconds;
+
+  // Reveal the custom-ports box only when "Custom ports…" is chosen.
+  document.getElementById("f-profile").addEventListener("change", (e) => {
+    document.getElementById("custom-ports-field").style.display =
+      e.target.value === "__custom__" ? "" : "none";
+  });
+
+  const close = () => { EDITING=null; document.removeEventListener("keydown", onKey); renderSegments(); };
+  const onKey = (e) => { if(e.key === "Escape") close(); };
+  document.addEventListener("keydown", onKey);
+  document.getElementById("f-x").addEventListener("click", close);
+  document.getElementById("f-cancel").addEventListener("click", close);
+  document.getElementById("modal-backdrop").addEventListener("mousedown", (e) => {
+    if(e.target.id === "modal-backdrop") close();
+  });
+  document.getElementById("f-save").addEventListener("click", () => saveSegment(seg ? seg.name : ""));
+  const first = document.getElementById("f-name");
+  if(first) first.focus();
+}
+
+function field(id,label,val,type,ph){
+  return `<div class="field"><label>${label}</label>`
+    + `<input id="f-${id}" type="${type}" value="${esc(val)}" placeholder="${esc(ph||"")}"></div>`;
+}
+
+async function saveSegment(original){
+  const errBox = document.getElementById("f-err");
+  errBox.textContent = "";
+  const profileSel = document.getElementById("f-profile").value;
+  const isCustom = profileSel === "__custom__";
+  const seg = {
+    name: document.getElementById("f-name").value.trim(),
+    cidr: document.getElementById("f-cidr").value.trim(),
+    profile: isCustom ? "" : profileSel,
+    ports: isCustom ? document.getElementById("f-ports").value.trim() : "",
+    zone: document.getElementById("f-zone").value.trim(),
+    owner: document.getElementById("f-owner").value.trim(),
+    tags: document.getElementById("f-tags").value.trim(),
+    concurrency: parseInt(document.getElementById("f-concurrency").value)||0,
+    timeoutSeconds: parseInt(document.getElementById("f-timeout").value)||0,
+    enabled: document.getElementById("f-enabled").checked,
+  };
+  if(isCustom && !seg.ports){
+    errBox.textContent = "Enter at least one port, or pick a profile.";
+    return;
+  }
+  try{
+    const r = await post("/api/segment/save", {original, segment:seg});
+    if(!r.ok){ errBox.textContent = await r.text(); return; }
+    EDITING = null;
+    CONFIG = await loadConfig();
+    seedSelection(CONFIG);
+    renderSegments();
+  }catch(e){ errBox.textContent = e.message; }
+}
+
+async function deleteSegment(name){
+  if(!confirm(`Delete segment "${name}"? Its scan history on disk is kept.`)) return;
+  try{
+    const r = await post("/api/segment/delete", {name});
+    if(!r.ok){ alert(await r.text()); return; }
+    CONFIG = await loadConfig();
+    renderSegments();
+  }catch(e){ alert(e.message); }
+}
+
+/* ---------- run scan ---------- */
+// One Run scan button.
+async function runScan(){
+  // Make sure we know the current segments (SELECTED may reference a segment that was since deleted).
+  try{
+    if(!CONFIG) CONFIG = await loadConfig();
+    seedSelection(CONFIG);
+  }catch(e){ alert("Could not read segments: " + e.message); return; }
+
+  const enabledNames = new Set((CONFIG.segments || []).filter(s => s.enabled).map(s => s.name));
+  const chosen = Array.from(SELECTED).filter(n => enabledNames.has(n));
+
+  if(!chosen.length){
+    // Nothing usable is selected — take them to the list to choose, and say so there.
+    switchView("segments");
+    setTimeout(() => {
+      const msg = document.getElementById("seg-scan-msg");
+      if(msg) msg.textContent = "Tick at least one segment to scan.";
+    }, 50);
+    return;
+  }
+  startScan(chosen);
+}
+
+// startScan runs the given segments (empty array = all enabled) and streams progress into the same panel.
+async function startScan(scopes){
+  const wrap = document.getElementById("runwrap");
+  const log = document.getElementById("run-log");
+  const title = document.getElementById("run-title");
+  const closeBtn = document.getElementById("run-close");
+  const runBtn = document.getElementById("run-btn");
+
+  wrap.hidden = false;          // show the live-progress window
+  closeBtn.hidden = true;
+  const stopBtn = document.getElementById("run-stop");
+  stopBtn.hidden = false;
+  stopBtn.disabled = false;
+  stopBtn.textContent = "Stop scan";
+  // Replacing the node drops any handler from a previous run, so the
+  // click is bound once per scan rather than accumulating.
+  const freshStop = stopBtn.cloneNode(true);
+  stopBtn.parentNode.replaceChild(freshStop, stopBtn);
+  freshStop.addEventListener("click", async () => {
+    freshStop.disabled = true;
+    freshStop.textContent = "Stopping\u2026";
+    try{
+      await post("/api/scan/stop", {});
+    }catch(e){
+      freshStop.disabled = false;
+      freshStop.textContent = "Stop scan";
+    }
+  });
+  log.textContent = "";
+  title.textContent = scopes.length ? `Scanning ${scopes.length} segment(s)…` : "Scanning all segments…";
+  runBtn.disabled = true;
+
+  try{
+    const r = await post("/api/scan", {scopes});
+    if(!r.ok){ log.textContent = await r.text(); title.textContent = "Scan failed"; return; }
+    const reader = r.body.getReader();
+    const dec = new TextDecoder();
+    for(;;){
+      const {done, value} = await reader.read();
+      if(done) break;
+      log.textContent += dec.decode(value, {stream:true});
+      log.scrollTop = log.scrollHeight;
+    }
+    const stopped = log.textContent.includes("scan stopped");
+    title.textContent = stopped ? "Scan stopped" : "Scan complete";
+    OVERVIEW = await (await fetch("/api/overview")).json();
+    if(VIEW === "home"){ OPEN = null; renderHome(OVERVIEW); }
+    else if(VIEW === "results"){ OPEN = null; renderOverview(OVERVIEW); }
+    updateMasthead();
+  }catch(e){
+    log.textContent += "\n" + e.message;
+    title.textContent = "Scan failed";
+  }finally{
+    runBtn.disabled = false;
+    closeBtn.hidden = false;
+    document.getElementById("run-stop").hidden = true;
+  }
+}
+
+/* ---------- view switching ---------- */
+function switchView(v){
+  VIEW = v;
+  document.querySelectorAll("#topnav [data-view]").forEach(b =>
+    b.setAttribute("aria-selected", String(b.dataset.view === v)));
+  OPEN = null;
+  SEARCH = "";
+  if(v === "home"){ OVERVIEW ? renderHome(OVERVIEW) : boot(); }
+  else if(v === "results"){ OVERVIEW ? renderOverview(OVERVIEW) : boot(); }
+  else showSegments();
+  window.scrollTo(0,0);
+}
+
+function updateMasthead(){
+  if(OVERVIEW && OVERVIEW.run){
+    const t = OVERVIEW.run.finishedAt ? OVERVIEW.run.finishedAt.replace("T"," ").replace("Z"," UTC") : "";
+    document.getElementById("m-run").textContent = OVERVIEW.run.runId + "   " + t;
+  }
+}
+
+async function boot(){
+  try{
+    const r = await fetch("/api/overview");
+    if(!r.ok) throw new Error(await r.text());
+    OVERVIEW = await r.json();
+    updateMasthead();
+    if(VIEW === "home") renderHome(OVERVIEW); else renderOverview(OVERVIEW);
+  }catch(e){
+    app.innerHTML = `<div class="empty"><strong>Could not read results</strong>${esc(e.message)}</div>`;
+  }
+}
+
+// Wire the nav once.
+(function initNav(){
+  const nav = document.getElementById("topnav");
+  nav.hidden = false;
+  nav.querySelectorAll("[data-view]").forEach(b =>
+    b.addEventListener("click", () => switchView(b.dataset.view)));
+  const runBtn = document.getElementById("run-btn");
+  const segBtn = nav.querySelector('[data-view="segments"]');
+  if(WRITABLE){
+    runBtn.addEventListener("click", runScan);
+    document.getElementById("run-close").addEventListener("click",
+      () => { document.getElementById("runwrap").hidden = true; });
+  } else {
+    runBtn.hidden = true;
+    segBtn.hidden = true;  // nothing to edit in read-only mode
+  }
+})();
+
+boot();
+</script>
+</body>
+</html>

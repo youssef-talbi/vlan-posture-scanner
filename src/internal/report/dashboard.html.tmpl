@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TLS Compliance Report — {{.ScanID}}</title>
+<style>
+:root{
+  --ink:#16202b; --ink-2:#4a5866; --ink-3:#7a8896;
+  --line:#dfe4e9; --line-2:#eef1f4;
+  --page:#f5f7f9; --card:#ffffff;
+  --brand:#12405c; --brand-2:#1d5b80;
+  --crit:#b3261e; --high:#c05621; --med:#8a6d1f; --low:#2b5f8f; --ok:#1f6b47;
+  --crit-bg:#fdecea; --high-bg:#fdf0e6; --med-bg:#fbf5e3; --low-bg:#eaf1f8; --ok-bg:#e8f4ee;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page);color:var(--ink);
+  font:15px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+.wrap{max-width:1180px;margin:0 auto;padding:28px 22px 70px}
+
+header{border-bottom:2px solid var(--brand);padding-bottom:16px;margin-bottom:24px;
+  display:flex;justify-content:space-between;align-items:flex-end;gap:20px;flex-wrap:wrap}
+header h1{margin:0 0 4px;font-size:21px;font-weight:600;letter-spacing:-.2px}
+header .sub{color:var(--ink-2);font-size:13px}
+header .meta{text-align:right;font-size:12px;color:var(--ink-3);font-variant-numeric:tabular-nums}
+header .meta b{color:var(--ink);font-weight:600}
+
+.banner{border-radius:6px;padding:14px 18px;margin-bottom:22px;font-size:14px;
+  display:flex;align-items:center;gap:12px}
+.banner.alert{background:var(--crit-bg);border:1px solid #f0c4c0;color:#7d1a15}
+.banner.calm{background:var(--ok-bg);border:1px solid #c4e0d1;color:#124a30}
+.banner .n{font-size:26px;font-weight:600;line-height:1}
+
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:26px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:14px 16px}
+.card .v{font-size:26px;font-weight:600;line-height:1.1;font-variant-numeric:tabular-nums}
+.card .k{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--ink-3);margin-top:5px}
+
+nav{display:flex;gap:2px;border-bottom:1px solid var(--line);margin-bottom:0;overflow-x:auto}
+nav button{background:none;border:none;border-bottom:2px solid transparent;padding:10px 16px;
+  font:inherit;font-size:14px;color:var(--ink-2);cursor:pointer;white-space:nowrap}
+nav button:hover{color:var(--ink)}
+nav button[aria-selected="true"]{color:var(--brand);border-bottom-color:var(--brand);font-weight:600}
+nav button .badge{display:inline-block;margin-left:6px;background:var(--line-2);color:var(--ink-2);
+  border-radius:9px;padding:1px 7px;font-size:11px;font-weight:600;font-variant-numeric:tabular-nums}
+nav button[aria-selected="true"] .badge{background:var(--brand);color:#fff}
+nav button .badge.hot{background:var(--crit);color:#fff}
+
+.panel{background:var(--card);border:1px solid var(--line);border-top:none;
+  border-radius:0 0 6px 6px;padding:20px}
+.panel[hidden]{display:none}
+.panel h2{margin:0 0 4px;font-size:15px;font-weight:600}
+.panel .hint{color:var(--ink-2);font-size:13px;margin:0 0 16px}
+
+.filters{display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap}
+.filters input{flex:1;min-width:180px;padding:7px 11px;border:1px solid var(--line);
+  border-radius:5px;font:inherit;font-size:13px}
+.filters input:focus{outline:2px solid var(--brand-2);outline-offset:-1px}
+
+table{width:100%;border-collapse:collapse;font-size:13.5px}
+th{text-align:left;font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--ink-3);
+  font-weight:600;padding:0 10px 8px;border-bottom:1px solid var(--line)}
+td{padding:11px 10px;border-bottom:1px solid var(--line-2);vertical-align:top}
+tr:last-child td{border-bottom:none}
+tbody tr:hover{background:#fafbfc}
+.mono{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:12.5px;word-break:break-all}
+
+.sev{display:inline-block;padding:2px 8px;border-radius:3px;font-size:11px;font-weight:600;
+  text-transform:uppercase;letter-spacing:.03em;white-space:nowrap}
+.sev.critical{background:var(--crit-bg);color:var(--crit)}
+.sev.high{background:var(--high-bg);color:var(--high)}
+.sev.medium{background:var(--med-bg);color:var(--med)}
+.sev.low{background:var(--low-bg);color:var(--low)}
+.sev.info{background:var(--line-2);color:var(--ink-2)}
+
+.age{font-variant-numeric:tabular-nums;color:var(--ink-2);white-space:nowrap}
+.age.old{color:var(--crit);font-weight:600}
+.desc{color:var(--ink)}
+.ev{color:var(--ink-3);font-size:12px;font-family:ui-monospace,Consolas,monospace;
+  margin-top:3px;word-break:break-word}
+.rem{color:var(--ink-2);font-size:12.5px;margin-top:5px}
+.rem.warn{color:var(--crit)}
+.tag{display:inline-block;background:var(--line-2);color:var(--ink-2);border-radius:3px;
+  padding:1px 6px;font-size:11px;margin-right:4px}
+
+.empty{text-align:center;padding:38px 20px;color:var(--ink-3);font-size:14px}
+.empty strong{display:block;color:var(--ink-2);font-size:15px;margin-bottom:4px}
+
+.grp{border:1px solid var(--line);border-radius:6px;margin-bottom:12px;overflow:hidden}
+.grp .hd{background:#fafbfc;padding:11px 15px;border-bottom:1px solid var(--line);
+  display:flex;justify-content:space-between;align-items:center;gap:12px}
+.grp .hd .t{font-weight:600;font-size:13.5px}
+.grp .hd .c{font-size:12px;color:var(--ink-2);font-variant-numeric:tabular-nums}
+.grp .bd{padding:12px 15px;font-size:13px;color:var(--ink-2)}
+.grp .bd ul{margin:8px 0 0;padding-left:18px}
+.grp .bd li{margin-bottom:3px;font-family:ui-monospace,Consolas,monospace;font-size:12.5px}
+
+footer{margin-top:26px;padding-top:14px;border-top:1px solid var(--line);
+  font-size:11.5px;color:var(--ink-3);display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
+
+@media print{
+  body{background:#fff}
+  nav{display:none}
+  .panel{display:block!important;border:none;padding:0;margin-bottom:26px}
+  .panel[hidden]{display:block!important}
+  .filters{display:none}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <div>
+    <h1>TLS Compliance Report</h1>
+    <div class="sub">Network segment {{.VLAN}}</div>
+  </div>
+  <div class="meta">
+    <div><b>{{.ScanID}}</b></div>
+    <div>{{.FinishedAt}}</div>
+    <div>{{.Summary.HostsAlive}} hosts &middot; {{.Summary.TargetsScanned}} targets &middot; {{.DurationSeconds}}s</div>
+  </div>
+</header>
+
+{{if .Delta.IsBaseline}}
+<div class="banner calm">
+  <span class="n">{{.Delta.Counts.New}}</span>
+  <span><b>Baseline scan.</b> No previous run to compare against — these findings are the initial inventory, not new problems.</span>
+</div>
+{{else if gt .Delta.Counts.NewHighOrCritical 0}}
+<div class="banner alert">
+  <span class="n">{{.Delta.Counts.NewHighOrCritical}}</span>
+  <span><b>New high or critical findings since the last scan.</b> Review the "New" tab first — these appeared within the last scan interval.</span>
+</div>
+{{else if gt .Delta.Counts.New 0}}
+<div class="banner calm">
+  <span class="n">{{.Delta.Counts.New}}</span>
+  <span><b>New findings, none high or critical.</b> No urgent action; review at the next convenient point.</span>
+</div>
+{{else}}
+<div class="banner calm">
+  <span class="n">0</span>
+  <span><b>Nothing new since the last scan.</b> The control ran successfully and detected no change.</span>
+</div>
+{{end}}
+
+<div class="cards">
+  <div class="card"><div class="v">{{.Summary.TLSEndpoints}}</div><div class="k">TLS endpoints</div></div>
+  <div class="card"><div class="v" style="color:var(--crit)">{{.Summary.NonCompliantEndpts}}</div><div class="k">Non-compliant</div></div>
+  <div class="card"><div class="v" style="color:var(--high)">{{.Delta.Counts.New}}</div><div class="k">New</div></div>
+  <div class="card"><div class="v" style="color:var(--ok)">{{.Delta.Counts.Fixed}}</div><div class="k">Resolved</div></div>
+  <div class="card"><div class="v">{{.Delta.Counts.Persisting}}</div><div class="k">Still open</div></div>
+  <div class="card"><div class="v">{{.Delta.Counts.OldestOpenDays}}</div><div class="k">Oldest (days)</div></div>
+</div>
+
+<nav role="tablist">
+  <button role="tab" aria-selected="true" data-p="new">New{{if gt .Delta.Counts.New 0}} <span class="badge{{if gt .Delta.Counts.NewHighOrCritical 0}} hot{{end}}">{{.Delta.Counts.New}}</span>{{end}}</button>
+  <button role="tab" aria-selected="false" data-p="open">Open backlog{{if gt .Delta.Counts.Persisting 0}} <span class="badge">{{.Delta.Counts.Persisting}}</span>{{end}}</button>
+  <button role="tab" aria-selected="false" data-p="work">Work required</button>
+  <button role="tab" aria-selected="false" data-p="hosts">By host</button>
+  <button role="tab" aria-selected="false" data-p="fixed">Resolved{{if gt .Delta.Counts.Fixed 0}} <span class="badge">{{.Delta.Counts.Fixed}}</span>{{end}}</button>
+  <button role="tab" aria-selected="false" data-p="exc">Exceptions{{if .Exceptions}} <span class="badge">{{len .Exceptions}}</span>{{end}}</button>
+</nav>
+
+<section class="panel" id="p-new" role="tabpanel">
+  <h2>New since the previous scan</h2>
+  <p class="hint">{{if .Delta.IsBaseline}}This is the first recorded scan, so every finding appears here as part of the initial inventory.{{else}}Findings absent from scan {{.Delta.PreviousScanID}} and present now. Something changed on the network within the last scan interval.{{end}}</p>
+  {{template "table" dict "Rows" .NewFindings "Age" false}}
+</section>
+
+<section class="panel" id="p-open" role="tabpanel" hidden>
+  <h2>Open backlog</h2>
+  <p class="hint">Findings present in both this scan and the previous one, ordered by how long they have been outstanding.</p>
+  {{template "table" dict "Rows" .OpenFindings "Age" true}}
+</section>
+
+<section class="panel" id="p-work" role="tabpanel" hidden>
+  <h2>Work required</h2>
+  <p class="hint">Findings grouped by the corrective action they need. The number of groups reflects the number of distinct changes, which is usually far smaller than the number of findings.</p>
+  {{if .Groups}}
+    {{range .Groups}}
+    <div class="grp">
+      <div class="hd">
+        <span class="t">{{.Title}}</span>
+        <span class="c">{{.Findings}} finding(s) &middot; {{len .Endpoints}} endpoint(s)</span>
+      </div>
+      <div class="bd">
+        {{.Advice}}
+        <ul>{{range .Endpoints}}<li>{{.}}</li>{{end}}</ul>
+      </div>
+    </div>
+    {{end}}
+  {{else}}
+    <div class="empty"><strong>No corrective action outstanding</strong>Nothing in this scan requires a configuration change.</div>
+  {{end}}
+</section>
+
+<section class="panel" id="p-hosts" role="tabpanel" hidden>
+  <h2>By host</h2>
+  <p class="hint">Open findings grouped by machine, most affected first. Useful when assigning work to system owners.</p>
+  {{if .Hosts}}
+  <table>
+    <thead><tr><th style="width:240px">Host</th><th style="width:110px">Open findings</th><th>Highest severity</th><th>Endpoints</th></tr></thead>
+    <tbody>
+    {{range .Hosts}}
+      <tr>
+        <td class="mono">{{.Host}}</td>
+        <td class="age">{{.Count}}</td>
+        <td><span class="sev {{.TopSeverity}}">{{.TopSeverity}}</span></td>
+        <td class="mono" style="color:var(--ink-2)">{{range .Ports}}<span class="tag">{{.}}</span>{{end}}</td>
+      </tr>
+    {{end}}
+    </tbody>
+  </table>
+  {{else}}
+  <div class="empty"><strong>No open findings</strong>No host on this segment currently has an outstanding issue.</div>
+  {{end}}
+</section>
+
+<section class="panel" id="p-fixed" role="tabpanel" hidden>
+  <h2>Resolved since the previous scan</h2>
+  <p class="hint">Findings present previously and absent now. Retained as remediation evidence &mdash; but verify the service is still running, since a stopped service also causes its findings to disappear.</p>
+  {{template "table" dict "Rows" .FixedFindings "Age" false}}
+</section>
+
+<section class="panel" id="p-exc" role="tabpanel" hidden>
+  <h2>Accepted-risk exceptions</h2>
+  <p class="hint">Endpoints deliberately excluded from scanning, each with a documented reason and expiry date. Once an expiry passes, the exception stops applying and the finding returns automatically.</p>
+  {{if .Exceptions}}
+  <table>
+    <thead><tr><th style="width:190px">Endpoint</th><th>Reason</th><th style="width:130px">Expires</th></tr></thead>
+    <tbody>
+    {{range .Exceptions}}
+      <tr>
+        <td class="mono">{{.Host}}:{{.Port}}</td>
+        <td>{{.Reason}}</td>
+        <td class="age">{{.ExpiresAt}}</td>
+      </tr>
+    {{end}}
+    </tbody>
+  </table>
+  {{else}}
+  <div class="empty"><strong>No exceptions registered</strong>Every endpoint on this segment is in scope for scanning.</div>
+  {{end}}
+</section>
+
+<footer>
+  <span>Generated by tls-vlan-scanner &middot; scan {{.ScanID}} &middot; {{.VLAN}}</span>
+  <span>Contains security findings — handle as confidential</span>
+</footer>
+</div>
+
+<script>
+document.querySelectorAll('nav button').forEach(function(b){
+  b.addEventListener('click', function(){
+    document.querySelectorAll('nav button').forEach(function(x){ x.setAttribute('aria-selected','false'); });
+    document.querySelectorAll('.panel').forEach(function(p){ p.hidden = true; });
+    b.setAttribute('aria-selected','true');
+    document.getElementById('p-' + b.dataset.p).hidden = false;
+  });
+});
+document.querySelectorAll('.filters input').forEach(function(inp){
+  inp.addEventListener('input', function(){
+    var q = inp.value.toLowerCase();
+    var tb = inp.closest('.panel').querySelector('tbody');
+    if(!tb) return;
+    tb.querySelectorAll('tr').forEach(function(tr){
+      tr.style.display = tr.textContent.toLowerCase().indexOf(q) > -1 ? '' : 'none';
+    });
+  });
+});
+</script>
+
+{{define "table"}}
+{{if .Rows}}
+<div class="filters"><input type="search" placeholder="Filter by host, check, or description…" aria-label="Filter findings"></div>
+<table>
+  <thead>
+    <tr>
+      <th style="width:210px">Endpoint</th>
+      <th style="width:78px">Severity</th>
+      {{if .Age}}<th style="width:76px">Open</th>{{end}}
+      <th>Finding</th>
+    </tr>
+  </thead>
+  <tbody>
+  {{range .Rows}}
+    <tr>
+      <td class="mono">{{.Host}}:{{.Port}}</td>
+      <td><span class="sev {{.Severity}}">{{.Severity}}</span></td>
+      {{if $.Age}}<td class="age{{if gt .DaysOpen 30}} old{{end}}">{{.DaysOpen}}d</td>{{end}}
+      <td>
+        <div class="desc">{{.Description}}</div>
+        {{if .Evidence}}<div class="ev">{{.Evidence}}</div>{{end}}
+        {{if .Remediation}}<div class="rem{{if hasWarn .Remediation}} warn{{end}}">{{.Remediation}}</div>{{end}}
+        {{if .Compliance}}<div style="margin-top:6px">{{range .Compliance}}<span class="tag">{{.}}</span>{{end}}</div>{{end}}
+      </td>
+    </tr>
+  {{end}}
+  </tbody>
+</table>
+{{else}}
+<div class="empty"><strong>Nothing to show</strong>No findings in this category for this scan.</div>
+{{end}}
+{{end}}
+</body>
+</html>

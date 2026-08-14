@@ -1,0 +1,18 @@
+{
+  "defaults": {
+    "ports": [443, 8443, 636, 993, 995, 465, 587, 25, 110, 143, 5432],
+    "probe_ports": [22, 443, 8443],
+    "concurrency": 20,
+    "discovery_concurrency": 256,
+    "timeout_seconds": 3,
+    "discovery_timeout_ms": 1000
+  },
+  "check_cert_expiry": false,
+  "check_plaintext": true,
+  "check_smb": true,
+  "scopes": [
+    { "name": "gns3-lab", "cidr": "172.16.20.0/24", "zone": "test", "owner": "you@lab" }
+  ],
+  "results_dir": "results",
+  "exceptions": []
+}

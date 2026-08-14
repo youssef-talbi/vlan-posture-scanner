@@ -1,0 +1,29 @@
+# Compiled binaries — ship these as GitHub Release assets, not in the repo
+vlan-scanner
+vlan-scanner.exe
+tls-scanner
+tls-scanner.exe
+*.exe
+*.out
+
+# Scan output — NEVER commit; contains live host inventories and exposure
+results/
+results-*/
+*.csv
+*.json.bak
+
+# Go
+/vendor/
+*.test
+*.prof
+coverage.*
+
+# Editor / OS cruft
+.idea/
+.vscode/
+*.swp
+.DS_Store
+Thumbs.db
+
+# Local overrides
+config/*.local.json
